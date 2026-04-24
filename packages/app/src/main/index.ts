@@ -82,7 +82,20 @@ function createWindow(): BrowserWindow {
   }
 
   win.on('focus', () => syncScheduler?.onWake())
+  // Null the ref so tray / activate re-create instead of dereferencing a
+  // destroyed BrowserWindow.
+  win.on('closed', () => { mainWindow = null })
   return win
+}
+
+function showOrCreateWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show()
+    mainWindow.focus()
+  } else {
+    mainWindow = createWindow()
+  }
+  app.dock?.show()
 }
 
 // ── Connector framework bootstrap ────────────────────────────────────────
@@ -631,7 +644,7 @@ app.whenReady().then(async () => {
   mainWindow = createWindow()
 
   setupTray(
-    () => { mainWindow?.show(); mainWindow?.focus() },
+    showOrCreateWindow,
     () => {
       if (!syncScheduler || !connectorRegistry) return
       for (const c of connectorRegistry.list()) syncScheduler.triggerNow(c.id)
@@ -640,11 +653,7 @@ app.whenReady().then(async () => {
 
   setupAutoUpdater(() => mainWindow)
 
-  app.on('activate', () => {
-    app.dock?.show()
-    if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow()
-    else mainWindow.show()
-  })
+  app.on('activate', showOrCreateWindow)
 
   // Background connector-update check (non-blocking). Surfaces pending updates
   // in Settings → Connectors without the user having to click "Check updates".
