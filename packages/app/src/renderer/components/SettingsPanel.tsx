@@ -24,21 +24,6 @@ interface Props {
 
 type Theme = 'system' | 'light' | 'dark'
 
-const _UNUSED_MODE_LABELS: Record<string, string> = {
-  extension: 'ACP Extension',
-  native: 'ACP Native',
-  websocket: 'WebSocket',
-  sdk: 'Built-in SDK',
-}
-
-const SDK_MODEL_OPTIONS = [
-  { value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
-  { value: 'claude-opus-4-6', label: 'Claude Opus 4.6' },
-  { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
-  { value: 'claude-sonnet-4-5-20250929', label: 'Claude Sonnet 4.5' },
-  { value: 'claude-opus-4-5-20251101', label: 'Claude Opus 4.5' },
-] as const
-
 function formatSyncTime(iso: string | null): string {
   if (!iso) return 'never synced'
   const utcIso = iso.endsWith('Z') ? iso : iso + 'Z'
