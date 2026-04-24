@@ -1,0 +1,34 @@
+{
+  "name": "@spool-daemon/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "spool-daemon": "./bin/spool-daemon.js"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "scripts": {
+    "build": "tsc && chmod +x bin/spool-daemon.js",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@spool-lab/core": "workspace:^",
+    "commander": "^13.1.0",
+    "undici": "^6.23.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.19.17",
+    "better-sqlite3": "^12.9.0"
+  }
+}
