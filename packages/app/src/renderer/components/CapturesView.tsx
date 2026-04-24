@@ -118,8 +118,6 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
     ? 'results'
     : ((isSearching || !hasSettledQuery) ? 'loading' : 'empty')
 
-  const anyInstalled = chips.some(c => c.kind === 'installed')
-
   return (
     <div className="flex-1 flex flex-col items-center justify-center px-8 pb-10 gap-0">
       <h1 className="text-[48px] font-bold tracking-[-0.04em] leading-none mb-2 select-none">
@@ -179,11 +177,6 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
       </div>
 
       <div className="flex flex-col items-center gap-2.5 max-w-[620px]">
-        {!anyInstalled && (
-          <p className="text-[11.5px] uppercase tracking-[0.1em] text-warm-faint dark:text-dark-muted font-mono select-none">
-            Connect your first source
-          </p>
-        )}
         <div className="flex items-center gap-2 flex-wrap justify-center">
           {chips.map((chip, i) => (
             chip.kind === 'installed' ? (
