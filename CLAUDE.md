@@ -1,3 +1,16 @@
+# Spool Daemon
+
+This is the **Spool Daemon** repo — the connector / capture subsystem
+extracted from Spool. Sister project to https://github.com/spool-lab/spool.
+Daemon focuses on syncing external sources (GitHub stars, HN, Reddit,
+X bookmarks, etc.) into local search. Spool itself focuses on agent
+sessions and does not own connector code.
+
+DESIGN.md is shared with Spool — keep visual parity unless explicitly
+deviating.
+
+---
+
 ## Design System
 
 Always read `DESIGN.md` before making any visual or UI decisions.
