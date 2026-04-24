@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { CapturesView } from './components/CapturesView.js'
 import StatusBar from './components/StatusBar.js'
-import SourcesPanel from './components/SourcesPanel.js'
 import SettingsPanel from './components/SettingsPanel.js'
 import { defaultThemeEditorState, type ThemeEditorStateV1 } from './theme/editorTypes.js'
 import { applyEditorTheme } from './theme/applyEditorTheme.js'
 
+type SettingsTab = 'general' | 'appearance' | 'connectors'
+
 export default function App() {
-  const [showSources, setShowSources] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [isDev, setIsDev] = useState(false)
   const [themeEditor, setThemeEditor] = useState<ThemeEditorStateV1>(() => defaultThemeEditorState())
 
@@ -33,19 +34,22 @@ export default function App() {
     applyEditorTheme(themeEditor)
   }, [themeEditor])
 
+  const openConnectors = () => { setSettingsTab('connectors'); setShowSettings(true) }
+  const openSettings = () => { setSettingsTab('general'); setShowSettings(true) }
+
   return (
     <div className="flex h-screen w-screen flex-col bg-warm-bg text-warm-text dark:bg-dark-bg dark:text-dark-text">
       <div className="flex-1 overflow-hidden flex flex-col">
-        <CapturesView onConnectClick={() => setShowSources(true)} isDev={isDev} />
+        <CapturesView onConnectClick={openConnectors} isDev={isDev} />
       </div>
       <StatusBar
         syncStatus={null}
-        onSettingsClick={() => setShowSettings(true)}
+        onSettingsClick={openSettings}
       />
-      {showSources && <SourcesPanel onClose={() => setShowSources(false)} />}
       {showSettings && (
         <SettingsPanel
           onClose={() => setShowSettings(false)}
+          initialTab={settingsTab}
           themeEditor={themeEditor}
           onThemeEditorChange={setThemeEditor}
         />
