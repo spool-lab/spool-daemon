@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { CaptureResult, ConnectorStatus } from '@spool-lab/core'
+import type { CaptureResult, ConnectorStatus, RegistryConnector } from '@spool-lab/core'
 import SearchBar from './SearchBar.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
 
@@ -17,6 +17,7 @@ interface Props {
 export function CapturesView({ query, onChange, onSubmit, suggestions, isSearching, hasSettledQuery, onConnectClick, isDev }: Props) {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([])
   const [connectorCounts, setConnectorCounts] = useState<Record<string, number>>({})
+  const [registry, setRegistry] = useState<RegistryConnector[]>([])
 
   useEffect(() => {
     const refresh = async () => {
@@ -32,7 +33,13 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
     return window.spool.connectors.onEvent(refresh)
   }, [])
 
-  const captureSources = useMemo(() => {
+  useEffect(() => {
+    window.spool.connectors.fetchRegistry()
+      .then(setRegistry)
+      .catch(() => setRegistry([]))
+  }, [])
+
+  const installedSources = useMemo(() => {
     const byPlatform = new Map<string, number>()
     for (const c of connectors) {
       const platform = c.platform ?? c.id
@@ -45,10 +52,29 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
     }))
   }, [connectors, connectorCounts])
 
+  // Suggested connectors for the empty state: first-party packages in the
+  // registry that aren't already installed, capped at 6 to keep the row calm.
+  const suggestedConnectors = useMemo(() => {
+    const installedIds = new Set(connectors.map(c => c.id))
+    const seenPackages = new Set<string>()
+    const out: Array<{ packageName: string; label: string; color: string }> = []
+    for (const rc of registry) {
+      if (!rc.firstParty) continue
+      if (installedIds.has(rc.id)) continue
+      if (seenPackages.has(rc.name)) continue
+      seenPackages.add(rc.name)
+      out.push({ packageName: rc.name, label: rc.label, color: rc.color })
+      if (out.length >= 6) break
+    }
+    return out
+  }, [connectors, registry])
+
   const showPreview = query.trim().length > 0
   const previewState = suggestions.length > 0
     ? 'results'
     : ((isSearching || !hasSettledQuery) ? 'loading' : 'empty')
+
+  const hasInstalled = installedSources.length > 0
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center px-8 pb-10 gap-0">
@@ -110,7 +136,15 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
           </div>
         )}
       </div>
-      <SourceChips sources={captureSources} onConnectClick={onConnectClick} />
+
+      {hasInstalled ? (
+        <SourceChips sources={installedSources} onConnectClick={onConnectClick} />
+      ) : (
+        <EmptyStateSuggestions
+          suggestions={suggestedConnectors}
+          onBrowseAll={onConnectClick}
+        />
+      )}
     </div>
   )
 }
@@ -180,6 +214,60 @@ function SourceChips({ sources, onConnectClick }: SourceChipsProps) {
       >
         <span>+ Connect</span>
       </button>
+    </div>
+  )
+}
+
+function EmptyStateSuggestions({
+  suggestions,
+  onBrowseAll,
+}: {
+  suggestions: Array<{ packageName: string; label: string; color: string }>
+  onBrowseAll: () => void
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 max-w-[560px]">
+      <p className="text-[11.5px] uppercase tracking-[0.1em] text-warm-faint dark:text-dark-muted font-mono select-none">
+        Connect your first source
+      </p>
+      {suggestions.length > 0 ? (
+        <div className="flex items-center gap-2 flex-wrap justify-center">
+          {suggestions.map(s => (
+            <button
+              key={s.packageName}
+              onClick={onBrowseAll}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
+                         bg-warm-surface dark:bg-dark-surface
+                         border border-warm-border dark:border-dark-border
+                         text-xs text-warm-text dark:text-dark-text select-none
+                         hover:border-accent/40 dark:hover:border-accent-dark/40 hover:text-accent dark:hover:text-accent-dark transition-colors cursor-pointer"
+            >
+              <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: s.color }} />
+              <span className="font-medium">{s.label}</span>
+              <span className="text-warm-faint dark:text-dark-muted">＋</span>
+            </button>
+          ))}
+          <button
+            onClick={onBrowseAll}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
+                       border border-dashed border-warm-border2 dark:border-dark-border
+                       text-xs text-warm-faint dark:text-dark-muted select-none
+                       hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors cursor-pointer"
+          >
+            Browse all →
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={onBrowseAll}
+          className="flex items-center gap-1.5 px-4 py-2 rounded-full
+                     border border-dashed border-warm-border2 dark:border-dark-border
+                     text-xs text-warm-faint dark:text-dark-muted select-none
+                     hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors cursor-pointer"
+        >
+          <span>+ Connect a source</span>
+        </button>
+      )}
     </div>
   )
 }
