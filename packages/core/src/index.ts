@@ -1,7 +1,25 @@
 export * from './types.js'
-export * from './db/db.js'
-export * from './db/queries.js'
-export { searchFragments, searchCaptures, searchAll } from './db/queries.js'
+export {
+  setDBPath,
+  getDBPath,
+  getDB,
+  getDBSize,
+  closeDB,
+  DB_PATH,
+} from './db/db.js'
+export {
+  getConnectorSourceId,
+  insertCapture,
+  listRecentCaptures,
+  searchCaptures,
+  getCaptureCount,
+  getStatus,
+} from './db/queries.js'
+export {
+  buildSearchPlan,
+  buildFtsQuery,
+  selectFtsTableKind,
+} from './db/search-query.js'
 export { resolveSystemBinary, cachedResolve, clearResolveCache } from './util/resolve-bin.js'
 
 // ── Connector framework ─────────────────────────────────────────────────────
