@@ -15,13 +15,6 @@ export interface AgentsConfig {
   customAgents?: Record<string, { name?: string; bin: string; acpMode: 'extension' | 'native' | 'websocket'; acpArgs?: string[]; wsEndpoint?: string; healthCheck?: string }>
 }
 
-export interface MigrationResult {
-  status: 'skipped-no-spool-db' | 'already-done' | 'imported'
-  importedSyncStates?: number
-  importedConnectors?: number
-  error?: string
-}
-
 export type SpoolAPI = typeof api
 
 const api = {
@@ -56,9 +49,6 @@ const api = {
 
   setThemeEditorState: (state: ThemeEditorStateV1): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('app:set-theme-editor-state', { state }),
-
-  runMigration: (): Promise<MigrationResult> =>
-    ipcRenderer.invoke('migration:run'),
 
   // ── Connectors ──
   connectors: {

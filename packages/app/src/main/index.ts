@@ -16,7 +16,6 @@ import { setupTray } from './tray.js'
 import { setupAutoUpdater, downloadUpdate as downloadUpdateImpl, quitAndInstall as quitAndInstallImpl } from './updater.js'
 import { linkDevConnectors, pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
 import { initUIPreferences, loadUIPreferences, saveThemeSource, type ThemeSource } from './uiPreferences.js'
-import { runFirstRunMigration } from './first-run-migration.js'
 
 const isDevMode = Boolean(process.env['ELECTRON_RENDERER_URL'])
 
@@ -119,7 +118,8 @@ async function bootstrapConnectors(): Promise<void> {
   syncScheduler = new SyncScheduler(db, connectorRegistry)
   syncScheduler.on((event: SchedulerEvent) => {
     console.log('[scheduler]', event.type, 'connectorId' in event ? event.connectorId : '')
-    mainWindow?.webContents.send('scheduler:event', event)
+    // Match Spool's channel name so UI components subscribe correctly.
+    mainWindow?.webContents.send('connector:event', event)
   })
   syncScheduler.start()
 
@@ -190,11 +190,8 @@ async function reloadConnectors(): Promise<void> {
     },
     trustStore: trustStore!,
   })
-  // Auto-enable any newly loaded connectors
-  for (const c of connectorRegistry.list()) {
-    const row = getDB().prepare('SELECT 1 FROM connector_sync_state WHERE connector_id = ?').get(c.id)
-    if (!row) saveSyncState(getDB(), { ...loadSyncState(getDB(), c.id), enabled: true })
-  }
+  // Daemon ships clean: connectors load disabled by default. User opts in
+  // explicitly via Sources panel.
 }
 
 // ── IPC: captures + app ──────────────────────────────────────────────────
@@ -328,6 +325,7 @@ ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: s
         }
       } catch {}
       await reloadConnectors()
+      mainWindow?.webContents.send('connector:event', { type: 'installed', name: result.name, version: result.version })
       return { ok: true, name: result.name, version: result.version }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -352,15 +350,15 @@ ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
         try { db.prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(s.connectorId) } catch {}
         try { deleteConnectorItems(db, s.connectorId) } catch {}
       }
+      const removedIds = siblings.map(s => s.connectorId)
+      mainWindow?.webContents.send('connector:event', {
+        type: 'uninstalled', connectorId: id, packageName: pkg.packageName, removedIds,
+      })
       return { ok: true }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
   })
-})
-
-ipcMain.handle('migration:run', async () => {
-  return runFirstRunMigration(getDB(), userDataDir)
 })
 
 // ── Auto-update IPC ──────────────────────────────────────────────────────

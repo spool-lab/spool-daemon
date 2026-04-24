@@ -166,24 +166,12 @@ export default function SettingsPanel({
 
 function GeneralTab() {
   const [status, setStatus] = useState<{ dbPath: string; dbSizeBytes: number; totalCaptures: number; connectorCount: number } | null>(null)
-  const [migrationStatus, setMigrationStatus] = useState<string | null>(null)
-  const [migrating, setMigrating] = useState(false)
 
   useEffect(() => {
     window.spool.getStatus().then(s => setStatus({
       dbPath: s.dbPath, dbSizeBytes: s.dbSizeBytes, totalCaptures: s.totalCaptures, connectorCount: s.connectorCount,
     })).catch(() => {})
   }, [])
-
-  const onMigrate = async () => {
-    setMigrating(true)
-    try {
-      const result = await window.spool.runMigration()
-      if (result.status === 'imported') setMigrationStatus(`Imported ${result.importedSyncStates} connector sync states from Spool. Reload connectors to pick them up.`)
-      else if (result.status === 'already-done') setMigrationStatus('Migration already ran.')
-      else setMigrationStatus('No Spool DB found at the expected location.')
-    } finally { setMigrating(false) }
-  }
 
   return (
     <div className="space-y-6">
@@ -206,22 +194,6 @@ function GeneralTab() {
             <span className="font-mono text-warm-faint dark:text-dark-muted">{status?.connectorCount ?? '…'}</span>
           </div>
         </div>
-      </Section>
-
-      <Section title="Import from Spool">
-        <p className="text-xs text-warm-muted dark:text-dark-muted mb-2">
-          If you previously used Spool's connector subsystem, import its sync state so Daemon picks up where it left off.
-        </p>
-        <button
-          onClick={onMigrate}
-          disabled={migrating}
-          className="px-3 py-1.5 text-xs rounded-[6px] border border-warm-border dark:border-dark-border text-warm-text dark:text-dark-text disabled:opacity-50"
-        >
-          {migrating ? 'Importing…' : 'Run import'}
-        </button>
-        {migrationStatus && (
-          <div className="mt-2 text-[11px] font-mono text-warm-muted dark:text-dark-muted">{migrationStatus}</div>
-        )}
       </Section>
 
       <Section title="About">
