@@ -4,6 +4,7 @@ import {
   setDBPath, getDB, getDBPath, getDBSize,
   ConnectorRegistry, SyncScheduler,
   loadConnectors,
+  loadSyncState, saveSyncState,
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
   searchCaptures, listRecentCaptures, getCaptureCount, getStatus,
@@ -130,8 +131,17 @@ async function bootstrapConnectors(): Promise<void> {
     trustStore,
   })
 
+  // Auto-enable any connector that has no sync state row yet.
+  // M2 expedient — M3 will add UI for user-controlled enable/disable.
+  for (const connector of connectorRegistry.list()) {
+    const state = loadSyncState(db, connector.id)
+    const row = db.prepare('SELECT 1 FROM connector_sync_state WHERE connector_id = ?').get(connector.id)
+    if (!row) saveSyncState(db, { ...state, enabled: true })
+  }
+
   syncScheduler = new SyncScheduler(db, connectorRegistry)
   syncScheduler.on((event: SchedulerEvent) => {
+    console.log('[scheduler]', event.type, 'connectorId' in event ? event.connectorId : '')
     mainWindow?.webContents.send('scheduler:event', event)
   })
   syncScheduler.start()
