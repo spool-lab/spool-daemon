@@ -1,8 +1,19 @@
 # @spool-lab/connector-sdk
 
-The plugin contract for [Spool](https://spool.pro) connectors. A Spool connector is a small npm package that knows how to pull items from one source — a remote API, a browser session, a local database, a CLI tool — and hand them to Spool's sync engine as `CapturedItem`s. The host app indexes them, makes them searchable, and feeds them to AI agents.
+The plugin contract for Spool connectors. A connector is a small npm package
+that knows how to pull items from one source — a remote API, a browser
+session, a local database, a CLI tool — and hand them to the host's sync
+engine as `CapturedItem`s. The host indexes them, makes them searchable, and
+surfaces them in the UI.
 
-This package is zero-dependency types + a handful of helpers. You depend on it to write a connector; the Spool app provides the runtime implementations of every capability.
+The host today is [Spool Daemon](https://github.com/spool-lab/spool-daemon).
+The legacy [Spool app](https://github.com/spool-lab/spool) still loads
+connectors during the transition, but new feature work happens against
+Spool Daemon.
+
+This package is zero-dependency types + a handful of helpers. You depend on
+it to write a connector; the host provides the runtime implementations of
+every capability.
 
 ## Minimal connector
 

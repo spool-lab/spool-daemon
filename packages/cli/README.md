@@ -1,78 +1,86 @@
-# @spool-lab/cli
+# @spool-daemon/cli
 
-Command-line interface for [Spool](https://spool.pro) — search your AI sessions and manage connector plugins from the terminal.
+Command-line interface for [Spool Daemon](https://github.com/spool-lab/spool-daemon) — manage connector plugins from the terminal.
 
-## Install
+> Internal package, not yet published to npm. Run via the workspace binary
+> or via `node packages/cli/bin/spool-daemon.js` directly.
 
-```bash
-npm install -g @spool-lab/cli
-```
+## What it does
 
-This gives you the `spool` command.
+The `spool-daemon` CLI exposes the connector subsystem outside the Electron app.
+It talks to the same local SQLite database that the Daemon app uses
+(`~/.spool-daemon/spool-daemon.db`), so anything you do via the CLI shows up
+immediately in the running app and vice-versa.
+
+The current command set is intentionally narrow — just connector management.
+Search and capture browsing live in the Daemon app.
 
 ## Commands
 
-### Search & browse
+### `spool-daemon connector list`
+
+List installed connectors, their version, sync state, and capture counts.
 
 ```bash
-spool search <query>           # Full-text search across all AI sessions
-spool search "auth" --json     # Output as JSON
-spool search "bug" -n 5        # Limit results
-spool search "fix" --since 7d  # Only recent sessions
-
-spool list                     # List recent sessions
-spool list -s claude -n 10     # Filter by source
-spool list --json              # Output as JSON
-
-spool show <uuid>              # Print full session content
-spool show <uuid> --json       # Output as JSON
-
-spool status                   # Show index stats (session count, DB size)
+spool-daemon connector list
+spool-daemon connector list --json
 ```
 
-### Sync
+### `spool-daemon connector install <package>`
+
+Download an npm package, validate it as a connector, and register it.
 
 ```bash
-spool sync                     # Index new AI sessions (Claude, Codex, Gemini)
-spool sync --watch             # Keep watching for new sessions
+spool-daemon connector install @spool-lab/connector-github
+spool-daemon connector install @you/connector-custom
 ```
 
-### Connector management
+### `spool-daemon connector uninstall <id>`
+
+Remove an installed connector and delete its captures from the local DB.
 
 ```bash
-spool connector list                              # List installed connectors
-spool connector list --json                       # Output as JSON
-spool connector install <package>                 # Install from npm
-spool connector install @spool-lab/connector-github -y  # Skip confirmation
-spool connector uninstall <id>                    # Remove a connector + data
-spool connector status <id>                       # Detailed sync state + auth check
-spool connector sync <id>                         # Run sync manually
-spool connector sync <id> --reset                 # Clear data and resync
-spool connector update                            # Check all for npm updates
-spool connector update --apply                    # Apply available updates
+spool-daemon connector uninstall github-stars
 ```
 
-## Available connectors
+### `spool-daemon connector sync <id>`
 
-Browse the full list at [spool.pro/connectors](https://spool.pro/connectors). Some examples:
+Trigger an immediate sync for one connector (in addition to the background
+schedule).
 
 ```bash
-spool connector install @spool-lab/connector-github
-spool connector install @spool-lab/connector-twitter-bookmarks
-spool connector install @spool-lab/connector-reddit
-spool connector install @graydawnc/connector-youtube
+spool-daemon connector sync hackernews-hot
 ```
 
-## Data location
+### `spool-daemon connector enable <id>` / `disable <id>`
 
-All data is stored locally in `~/.spool/`:
-- `spool.db` — SQLite database with sessions, messages, and captures
-- `connectors/` — installed connector plugins
+Toggle whether the scheduler will sync a connector. Equivalent to the toggle
+in Settings → Connectors.
 
-## License
+```bash
+spool-daemon connector enable reddit-saved
+spool-daemon connector disable twitter-bookmarks
+```
 
-MIT
+## Concurrency with the Daemon app
 
-## Trademark
+`better-sqlite3` is opened in WAL mode, so multiple readers (CLI + app) can
+co-exist. Writes from the CLI are picked up by the app's next refresh cycle.
 
-Spool™ is a trademark of TypeSafe Limited. The MIT License covers the source code only and does not grant permission to use the Spool name or logo.
+## ABI note
+
+`better-sqlite3` is rebuilt for the **Electron** runtime by default (so the
+Daemon app launches). To run the CLI from a regular Node process you must
+rebuild for the Node ABI first:
+
+```bash
+pnpm rebuild:native:node       # for CLI / vitest
+pnpm rebuild:native:electron   # for the Daemon app
+```
+
+## Development
+
+```bash
+pnpm --filter @spool-daemon/cli build       # tsc → dist/
+node packages/cli/bin/spool-daemon.js --help
+```
