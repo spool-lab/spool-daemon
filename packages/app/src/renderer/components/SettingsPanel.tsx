@@ -4,6 +4,7 @@ import type { ThemeEditorStateV1 } from '../theme/editorTypes.js'
 import ThemeEditorSection from './ThemeEditorSection.js'
 import { commonLabel } from '../lib/common-label.js'
 import { PackageSetupCard } from './PackageSetupCard.js'
+import { DEFAULT_SEARCH_SORT_ORDER, SEARCH_SORT_OPTIONS, type SearchSortOrder } from '../../shared/searchSort.js'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -118,7 +119,7 @@ export default function SettingsPanel({
           </div>
           <div className="flex-1" />
           <div className="px-4 py-2 text-[10px] text-warm-faint dark:text-dark-muted">
-            All data stays local in ~/Library/Application Support/Spool Daemon/
+            All data stays local in ~/.spool-daemon/
           </div>
         </div>
 
@@ -165,34 +166,38 @@ export default function SettingsPanel({
 // ── General Tab ────────────────────────────────────────────────────────────
 
 function GeneralTab() {
-  const [status, setStatus] = useState<{ dbPath: string; dbSizeBytes: number; totalCaptures: number; connectorCount: number } | null>(null)
+  const [dbPath, setDbPath] = useState<string>('')
+  const [sortOrder, setSortOrder] = useState<SearchSortOrder>(DEFAULT_SEARCH_SORT_ORDER)
 
   useEffect(() => {
-    window.spool.getStatus().then(s => setStatus({
-      dbPath: s.dbPath, dbSizeBytes: s.dbSizeBytes, totalCaptures: s.totalCaptures, connectorCount: s.connectorCount,
-    })).catch(() => {})
+    window.spool.getStatus().then(s => setDbPath(s.dbPath)).catch(() => {})
+    window.spool.getSearchSort().then(setSortOrder).catch(() => {})
   }, [])
+
+  const updateSort = (v: SearchSortOrder) => {
+    setSortOrder(v)
+    void window.spool.setSearchSort(v)
+  }
+
+  const prettyDbPath = dbPath.replace(/^\/Users\/[^/]+/, '~')
 
   return (
     <div className="space-y-6">
-      <Section title="Database">
-        <div className="space-y-1.5 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-warm-muted dark:text-dark-muted">Path</span>
-            <span className="font-mono text-warm-faint dark:text-dark-muted truncate ml-3">{status?.dbPath ?? '…'}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-warm-muted dark:text-dark-muted">Size</span>
-            <span className="font-mono text-warm-faint dark:text-dark-muted">{status ? `${(status.dbSizeBytes / 1024 / 1024).toFixed(2)} MB` : '…'}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-warm-muted dark:text-dark-muted">Captures</span>
-            <span className="font-mono text-warm-faint dark:text-dark-muted">{status?.totalCaptures ?? '…'}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-warm-muted dark:text-dark-muted">Connectors</span>
-            <span className="font-mono text-warm-faint dark:text-dark-muted">{status?.connectorCount ?? '…'}</span>
-          </div>
+      <Section title="Search">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-warm-muted dark:text-dark-muted">Default sort</span>
+          <SmallSelect
+            value={sortOrder}
+            onChange={(v) => updateSort(v as SearchSortOrder)}
+            options={SEARCH_SORT_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
+          />
+        </div>
+      </Section>
+
+      <Section title="Data">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-warm-muted dark:text-dark-muted">Database</span>
+          <span className="text-[11px] font-mono text-warm-faint dark:text-dark-muted">{prettyDbPath || '…'}</span>
         </div>
       </Section>
 

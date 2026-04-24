@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, shell } from 'electron'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   setDBPath, getDB, getDBPath, getDBSize,
@@ -16,15 +17,19 @@ import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, Upd
 import { setupTray } from './tray.js'
 import { setupAutoUpdater, downloadUpdate as downloadUpdateImpl, quitAndInstall as quitAndInstallImpl } from './updater.js'
 import { linkDevConnectors, pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
-import { initUIPreferences, loadUIPreferences, saveThemeSource, saveThemeEditor, type ThemeSource } from './uiPreferences.js'
+import { initUIPreferences, loadUIPreferences, saveThemeSource, saveThemeEditor, saveSearchSort, type ThemeSource, type SearchSortOrder } from './uiPreferences.js'
 import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 const isDevMode = Boolean(process.env['ELECTRON_RENDERER_URL'])
 
 // ── DB + paths ───────────────────────────────────────────────────────────
-const userDataDir = app.getPath('userData')
-setDBPath(join(userDataDir, 'spool-daemon.db'))
-initUIPreferences(userDataDir)
+// Daemon user data dir follows Spool's dotfile style (~/.spool → ~/.spool-daemon),
+// not Electron's default Application Support location. Cookies / Cache / GPU
+// state still live under app.getPath('userData') (Electron-managed).
+const daemonDir = process.env['SPOOL_DAEMON_DATA_DIR'] ?? join(homedir(), '.spool-daemon')
+mkdirSync(daemonDir, { recursive: true })
+setDBPath(join(daemonDir, 'spool-daemon.db'))
+initUIPreferences(daemonDir)
 
 const uiPreferences = loadUIPreferences()
 nativeTheme.themeSource = uiPreferences.themeSource
@@ -106,13 +111,13 @@ async function bootstrapConnectors(): Promise<void> {
   const db = getDB()
 
   connectorRegistry = new ConnectorRegistry()
-  trustStore = new TrustStore(userDataDir)
+  trustStore = new TrustStore(daemonDir)
   execCapabilityImpl = makeExecCapability()
   prerequisiteChecker = new PrerequisiteChecker(execCapabilityImpl)
 
-  pruneBrokenConnectorLinks(userDataDir)
+  pruneBrokenConnectorLinks(daemonDir)
   if (!app.isPackaged) {
-    linkDevConnectors(userDataDir, resolve(process.cwd(), '../..'))
+    linkDevConnectors(daemonDir, resolve(process.cwd(), '../..'))
   }
 
   await reloadConnectors()
@@ -140,7 +145,7 @@ function withConnectorLock<T>(fn: () => Promise<T>): Promise<T> {
 interface InstalledPkg { packageName: string; version: string; connectorId: string; platform: string }
 
 function getInstalledConnectorPackages(): InstalledPkg[] {
-  const connectorsDir = join(userDataDir, 'connectors')
+  const connectorsDir = join(daemonDir, 'connectors')
   const nodeModules = join(connectorsDir, 'node_modules')
   if (!existsSync(nodeModules)) return []
   const out: InstalledPkg[] = []
@@ -208,7 +213,7 @@ async function runConnectorUpdateCheck(): Promise<{ updates: Map<string, UpdateI
 
 async function reloadConnectors(): Promise<void> {
   await loadConnectors({
-    connectorsDir: join(userDataDir, 'connectors'),
+    connectorsDir: join(daemonDir, 'connectors'),
     capabilityImpls: {
       fetch: makeFetchCapability(proxyFetch),
       cookies: makeChromeCookiesCapability(),
@@ -256,6 +261,13 @@ ipcMain.handle('app:set-theme', (_e, { theme }: { theme: ThemeSource }) => {
   saveThemeSource(theme)
   nativeTheme.themeSource = theme
   uiPreferences.themeSource = theme
+  return { ok: true }
+})
+
+ipcMain.handle('app:get-search-sort', () => uiPreferences.searchSort)
+ipcMain.handle('app:set-search-sort', (_e, { order }: { order: SearchSortOrder }) => {
+  saveSearchSort(order)
+  uiPreferences.searchSort = order
   return { ok: true }
 })
 
@@ -339,7 +351,7 @@ ipcMain.handle('connector:update', async (_e, { id }: { id: string }) => {
     const pkg = installed.find(p => p.connectorId === id)
     if (!pkg) return { ok: false, error: `No installed package found for connector "${id}"` }
     try {
-      const connectorsDir = join(userDataDir, 'connectors')
+      const connectorsDir = join(daemonDir, 'connectors')
       const result = await downloadAndInstall(pkg.packageName, connectorsDir, proxyFetch as any)
       await reloadConnectors()
       mainWindow?.webContents.send('connector:event', { type: 'updated', name: result.name, version: result.version })
@@ -417,7 +429,7 @@ ipcMain.handle('connector:copy-install-command', async (_e, { packageId, prereqI
 
 ipcMain.handle('connector:fetch-registry', async (): Promise<RegistryConnector[]> => {
   try {
-    return await fetchRegistry({ fetchFn: proxyFetch as any, cacheDir: userDataDir })
+    return await fetchRegistry({ fetchFn: proxyFetch as any, cacheDir: daemonDir })
   } catch (err) {
     console.error('[registry] fetch failed:', err)
     return []
@@ -427,9 +439,9 @@ ipcMain.handle('connector:fetch-registry', async (): Promise<RegistryConnector[]
 ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: string }) => {
   return withConnectorLock(async () => {
     try {
-      const connectorsDir = join(userDataDir, 'connectors')
+      const connectorsDir = join(daemonDir, 'connectors')
       const workspaceResult = !app.isPackaged
-        ? installFromWorkspace(packageName, userDataDir, resolve(process.cwd(), '..', '..'))
+        ? installFromWorkspace(packageName, daemonDir, resolve(process.cwd(), '..', '..'))
         : null
       const result = workspaceResult ?? await downloadAndInstall(packageName, connectorsDir, fetch as any)
       if (!packageName.startsWith('@spool-lab/') && trustStore) trustStore.add(packageName)
@@ -464,7 +476,7 @@ ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
         connectorRegistry.remove(s.connectorId)
         syncScheduler?.cancelIfRunning(s.connectorId)
       }
-      uninstallConnector(pkg.packageName, join(userDataDir, 'connectors'))
+      uninstallConnector(pkg.packageName, join(daemonDir, 'connectors'))
       const db = getDB()
       for (const s of siblings) {
         try { db.prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(s.connectorId) } catch {}

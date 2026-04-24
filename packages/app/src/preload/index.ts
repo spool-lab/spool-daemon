@@ -50,6 +50,12 @@ const api = {
   setThemeEditorState: (state: ThemeEditorStateV1): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('app:set-theme-editor-state', { state }),
 
+  getSearchSort: (): Promise<'relevance' | 'recent'> =>
+    ipcRenderer.invoke('app:get-search-sort'),
+
+  setSearchSort: (order: 'relevance' | 'recent'): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('app:set-search-sort', { order }),
+
   // ── Connectors ──
   connectors: {
     list: (): Promise<ConnectorStatus[]> =>

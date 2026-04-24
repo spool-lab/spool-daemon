@@ -3,15 +3,18 @@ import { join } from 'node:path'
 import { normalizeThemeEditorState, type ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 export type ThemeSource = 'system' | 'light' | 'dark'
+export type SearchSortOrder = 'relevance' | 'recent'
 
 interface UIConfigFile {
   themeSource?: unknown
   themeEditor?: unknown
+  searchSort?: unknown
 }
 
 export interface UIPreferences {
   themeSource: ThemeSource
   themeEditor: ThemeEditorStateV1 | null
+  searchSort: SearchSortOrder
 }
 
 let _userDataDir: string | null = null
@@ -27,6 +30,10 @@ function configPath(): string {
 
 function normalizeThemeSource(raw: unknown): ThemeSource {
   return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system'
+}
+
+function normalizeSearchSort(raw: unknown): SearchSortOrder {
+  return raw === 'recent' ? 'recent' : 'relevance'
 }
 
 function readConfig(): UIConfigFile {
@@ -50,6 +57,7 @@ export function loadUIPreferences(): UIPreferences {
   return {
     themeSource: normalizeThemeSource(config.themeSource),
     themeEditor: normalizeThemeEditorState(config.themeEditor),
+    searchSort: normalizeSearchSort(config.searchSort),
   }
 }
 
@@ -61,4 +69,9 @@ export function saveThemeSource(themeSource: ThemeSource): void {
 export function saveThemeEditor(themeEditor: ThemeEditorStateV1): void {
   const config = readConfig()
   writeConfig({ ...config, themeEditor })
+}
+
+export function saveSearchSort(searchSort: SearchSortOrder): void {
+  const config = readConfig()
+  writeConfig({ ...config, searchSort })
 }

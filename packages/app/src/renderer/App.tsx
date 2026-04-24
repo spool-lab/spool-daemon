@@ -7,6 +7,7 @@ import SettingsPanel from './components/SettingsPanel.js'
 import SearchBar from './components/SearchBar.js'
 import { defaultThemeEditorState, type ThemeEditorStateV1 } from './theme/editorTypes.js'
 import { applyEditorTheme } from './theme/applyEditorTheme.js'
+import { DEFAULT_SEARCH_SORT_ORDER, type SearchSortOrder } from '../shared/searchSort.js'
 
 type SettingsTab = 'general' | 'appearance' | 'connectors'
 
@@ -21,6 +22,7 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [isDev, setIsDev] = useState(false)
   const [themeEditor, setThemeEditor] = useState<ThemeEditorStateV1>(() => defaultThemeEditorState())
+  const [defaultSearchSort, setDefaultSearchSort] = useState<SearchSortOrder>(DEFAULT_SEARCH_SORT_ORDER)
 
   // Theme apply (system / dark / light)
   useEffect(() => {
@@ -38,6 +40,7 @@ export default function App() {
 
   useEffect(() => { window.spool.getRuntimeInfo().then(info => setIsDev(info.isDev)).catch(() => {}) }, [])
   useEffect(() => { applyEditorTheme(themeEditor) }, [themeEditor])
+  useEffect(() => { window.spool.getSearchSort().then(setDefaultSearchSort).catch(() => {}) }, [showSettings])
 
   // Debounced live search — feeds both home suggestions and results view
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function App() {
               />
             </div>
             <div className="flex-1 min-h-0">
-              <CaptureResults results={results} query={query} />
+              <CaptureResults results={results} query={query} defaultSortOrder={defaultSearchSort} />
             </div>
           </>
         )}
