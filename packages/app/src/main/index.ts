@@ -21,6 +21,7 @@ import { initUIPreferences, loadUIPreferences, saveThemeSource, saveThemeEditor,
 import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 const isDevMode = Boolean(process.env['ELECTRON_RENDERER_URL'])
+app.setName(isDevMode ? 'Spool Daemon DEV' : 'Spool Daemon')
 
 // ── DB + paths ───────────────────────────────────────────────────────────
 // Daemon user data dir follows Spool's dotfile style (~/.spool → ~/.spool-daemon),
@@ -60,7 +61,7 @@ let trustStore: TrustStore | null = null
 // ── Window ───────────────────────────────────────────────────────────────
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    title: 'Spool Daemon',
+    title: isDevMode ? 'Spool Daemon DEV' : 'Spool Daemon',
     width: 860,
     height: 620,
     minWidth: 640,
@@ -640,8 +641,15 @@ app.whenReady().then(async () => {
   setupAutoUpdater(() => mainWindow)
 
   app.on('activate', () => {
+    app.dock?.show()
     if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow()
     else mainWindow.show()
+  })
+
+  // Background connector-update check (non-blocking). Surfaces pending updates
+  // in Settings → Connectors without the user having to click "Check updates".
+  runConnectorUpdateCheck().catch((err) => {
+    console.error('[connector-updates] startup check failed:', err)
   })
 })
 
@@ -655,7 +663,19 @@ app.on('second-instance', (_event, argv) => {
 })
 
 app.on('window-all-closed', () => {
-  // Daemon stays alive in tray; explicit Quit from tray menu shuts down.
-  // On non-darwin, exit so the headless process doesn't linger.
-  if (process.platform !== 'darwin') app.quit()
+  if (isDevMode) {
+    app.quit()
+    return
+  }
+  // Daemon stays alive in tray on macOS; hide dock so it feels like a background
+  // service. Tray menu's "Quit" or app menu Quit fully exits.
+  app.dock?.hide()
+})
+
+// Graceful shutdown: cancel in-flight syncs cooperatively so the engine can
+// record stopReason='cancelled' and partial progress before the runtime tears
+// down. Without this the tick fiber and runJob fibers are abandoned at process
+// death and state updates for the current cycle are lost.
+app.on('before-quit', () => {
+  syncScheduler?.stop()
 })
