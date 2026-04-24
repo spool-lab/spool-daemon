@@ -4,15 +4,17 @@ import SearchBar from './SearchBar.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
 
 interface Props {
+  query: string
+  onChange: (q: string) => void
+  onSubmit: () => void
+  suggestions: CaptureResult[]
+  isSearching: boolean
+  hasSettledQuery: boolean
   onConnectClick: () => void
   isDev: boolean
 }
 
-export function CapturesView({ onConnectClick, isDev }: Props) {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<CaptureResult[]>([])
-  const [searching, setSearching] = useState(false)
-  const [hasSettledQuery, setHasSettledQuery] = useState(true)
+export function CapturesView({ query, onChange, onSubmit, suggestions, isSearching, hasSettledQuery, onConnectClick, isDev }: Props) {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([])
   const [connectorCounts, setConnectorCounts] = useState<Record<string, number>>({})
 
@@ -30,22 +32,7 @@ export function CapturesView({ onConnectClick, isDev }: Props) {
     return window.spool.connectors.onEvent(refresh)
   }, [])
 
-  // Debounced search
-  useEffect(() => {
-    if (!query.trim()) { setResults([]); setHasSettledQuery(true); return }
-    setHasSettledQuery(false)
-    setSearching(true)
-    const handle = setTimeout(() => {
-      window.spool.search(query, 50)
-        .then(setResults)
-        .catch(() => setResults([]))
-        .finally(() => { setSearching(false); setHasSettledQuery(true) })
-    }, 150)
-    return () => clearTimeout(handle)
-  }, [query])
-
   const captureSources = useMemo(() => {
-    // Group connectors by platform for chip display
     const byPlatform = new Map<string, number>()
     for (const c of connectors) {
       const platform = c.platform ?? c.id
@@ -59,9 +46,9 @@ export function CapturesView({ onConnectClick, isDev }: Props) {
   }, [connectors, connectorCounts])
 
   const showPreview = query.trim().length > 0
-  const previewState = results.length > 0
+  const previewState = suggestions.length > 0
     ? 'results'
-    : ((searching || !hasSettledQuery) ? 'loading' : 'empty')
+    : ((isSearching || !hasSettledQuery) ? 'loading' : 'empty')
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center px-8 pb-10 gap-0">
@@ -79,8 +66,9 @@ export function CapturesView({ onConnectClick, isDev }: Props) {
       <div className="w-full max-w-[520px] mb-5 relative">
         <SearchBar
           query={query}
-          onChange={setQuery}
-          isSearching={searching}
+          onChange={onChange}
+          onSubmit={onSubmit}
+          isSearching={isSearching}
           variant="home"
           placeholder="Search your captures…"
         />
@@ -95,8 +83,8 @@ export function CapturesView({ onConnectClick, isDev }: Props) {
               'transition-[opacity,transform,box-shadow] duration-180 opacity-100 translate-y-0',
             ].join(' ')}
           >
-            <div className={`transition-opacity duration-180 ${searching ? 'opacity-95' : 'opacity-100'}`}>
-              {previewState === 'results' && results.slice(0, 5).map(r =>
+            <div className={`transition-opacity duration-180 ${isSearching ? 'opacity-95' : 'opacity-100'}`}>
+              {previewState === 'results' && suggestions.slice(0, 3).map(r =>
                 <CaptureSuggestionRow key={r.captureUuid} result={r} />
               )}
               {previewState === 'loading' && (
@@ -111,17 +99,18 @@ export function CapturesView({ onConnectClick, isDev }: Props) {
                 </div>
               )}
             </div>
-            {results.length > 5 && (
-              <div className="w-full text-left px-4 py-2.5 border-t border-warm-border dark:border-dark-border text-xs text-warm-faint dark:text-dark-muted">
-                {results.length} matches total
-              </div>
-            )}
+            <button
+              onClick={onSubmit}
+              className="w-full text-left px-4 py-2.5 border-t border-warm-border dark:border-dark-border
+                         text-xs text-accent dark:text-accent-dark font-medium
+                         hover:bg-warm-surface dark:hover:bg-dark-surface transition-colors"
+            >
+              {isSearching ? 'Updating results…' : `See all results for “${query}”`}
+            </button>
           </div>
         )}
       </div>
-      {!showPreview && (
-        <SourceChips sources={captureSources} onConnectClick={onConnectClick} />
-      )}
+      <SourceChips sources={captureSources} onConnectClick={onConnectClick} />
     </div>
   )
 }
