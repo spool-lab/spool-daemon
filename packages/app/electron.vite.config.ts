@@ -25,14 +25,11 @@ function nativeExternalPlugin(): Plugin {
 
 export default defineConfig({
   main: {
-    // Exclude @spool-lab/core from externalization so it gets bundled (it's ESM
-    // and can't be require()'d directly). Only better-sqlite3 stays external.
     plugins: [externalizeDepsPlugin({ exclude: ['@spool-lab/core'] }), nativeExternalPlugin()],
     build: {
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
-          'sync-worker': resolve(__dirname, 'src/main/sync-worker.ts'),
         },
       },
     },
