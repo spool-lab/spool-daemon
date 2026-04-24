@@ -1,98 +1,114 @@
 import { useEffect, useState } from 'react'
-
-interface Status {
-  totalCaptures: number
-  connectorCount: number
-  lastSyncedAt: string | null
-}
-
-function formatRelative(iso: string | null): string {
-  if (!iso) return 'never'
-  const then = new Date(iso).getTime()
-  const now = Date.now()
-  const diff = Math.max(0, now - then)
-  const sec = Math.floor(diff / 1000)
-  if (sec < 60) return `${sec}s ago`
-  const min = Math.floor(sec / 60)
-  if (min < 60) return `${min}m ago`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr}h ago`
-  const day = Math.floor(hr / 24)
-  return `${day}d ago`
-}
+import type { StatusInfo } from '@spool-lab/core'
 
 interface Props {
-  onOpenSources?: () => void
-  onOpenSettings?: () => void
+  syncStatus: { phase: string; count: number; total: number } | null
+  onSettingsClick?: (() => void) | undefined
 }
 
-export default function StatusBar({ onOpenSources, onOpenSettings }: Props = {}) {
-  const [status, setStatus] = useState<Status | null>(null)
-  const [syncing, setSyncing] = useState(false)
+interface UpdateStatus {
+  status: 'available' | 'downloading' | 'ready' | 'error'
+  version?: string | undefined
+  percent?: number | undefined
+}
+
+export default function StatusBar({
+  syncStatus,
+  onSettingsClick,
+}: Props) {
+  const [status, setStatus] = useState<StatusInfo | null>(null)
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
 
   useEffect(() => {
-    let alive = true
-    const refresh = () => {
-      window.spoolDaemon.getStatus().then(s => {
-        if (alive) setStatus({
-          totalCaptures: s.totalCaptures,
-          connectorCount: s.connectorCount,
-          lastSyncedAt: s.lastSyncedAt,
-        })
-      }).catch(() => {})
-    }
-    refresh()
-    const id = setInterval(refresh, 5000)
-    return () => { alive = false; clearInterval(id) }
-  }, [])
+    if (!window.spool) return
+    window.spool.getStatus().then(setStatus).catch(console.error)
+  }, [syncStatus])
 
   useEffect(() => {
-    return window.spoolDaemon.onSchedulerEvent(() => {
-      // refresh on any scheduler event
-      window.spoolDaemon.getStatus().then(s => setStatus({
-        totalCaptures: s.totalCaptures,
-        connectorCount: s.connectorCount,
-        lastSyncedAt: s.lastSyncedAt,
-      })).catch(() => {})
+    if (!window.spool?.onUpdateStatus) return () => {}
+    return window.spool.onUpdateStatus((data) => {
+      if (data.status === 'error') setUpdateStatus(null)
+      else setUpdateStatus(data)
     })
   }, [])
 
-  const onSync = async () => {
-    setSyncing(true)
-    try { await window.spoolDaemon.syncNow() } finally {
-      setTimeout(() => setSyncing(false), 800)
-    }
-  }
+  const statusText = getSyncStatusText(syncStatus, status)
+  const isOk = !syncStatus || syncStatus.phase === 'done'
 
   return (
-    <div className="flex items-center justify-between px-4 py-1.5 text-[11.5px] border-t border-warm-border dark:border-dark-border bg-warm-surface dark:bg-dark-surface text-warm-muted dark:text-dark-muted font-mono">
-      <div className="flex items-center gap-3">
-        <span>{status?.totalCaptures ?? '—'} captures</span>
-        <span className="opacity-50">·</span>
-        <span>{status?.connectorCount ?? '—'} connectors</span>
-        <span className="opacity-50">·</span>
-        <span>last sync {formatRelative(status?.lastSyncedAt ?? null)}</span>
+    <div className="flex-none h-[30px] bg-warm-surface dark:bg-dark-surface border-t border-warm-border dark:border-dark-border flex items-center justify-between px-4">
+      <div className="flex items-center gap-1.5">
+        <span className={`w-1.5 h-1.5 rounded-full flex-none ${isOk ? 'bg-green-500' : 'bg-amber-400 animate-pulse'}`} />
+        <span data-testid="status-text" className="text-[11px] font-mono text-warm-muted dark:text-dark-muted truncate">
+          {statusText}
+        </span>
       </div>
       <div className="flex items-center gap-3">
-        {onOpenSources && (
-          <button onClick={onOpenSources} className="hover:text-warm-text dark:hover:text-dark-text">
-            sources
+        {updateStatus?.status === 'available' && (
+          <button
+            onClick={() => window.spool?.downloadUpdate()}
+            className="flex items-center gap-1.5 text-[11px] text-accent dark:text-accent-dark hover:opacity-80 transition-opacity font-medium"
+            title={`Update to ${updateStatus.version}`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark" />
+            v{updateStatus.version} available
           </button>
         )}
-        {onOpenSettings && (
-          <button onClick={onOpenSettings} className="hover:text-warm-text dark:hover:text-dark-text">
-            settings
+        {updateStatus?.status === 'downloading' && (
+          <span className="text-[11px] text-warm-muted dark:text-dark-muted font-mono">
+            Updating{updateStatus.percent != null ? ` ${updateStatus.percent}%` : '…'}
+          </span>
+        )}
+        {updateStatus?.status === 'ready' && (
+          <button
+            onClick={() => window.spool?.installUpdate()}
+            className="flex items-center gap-1.5 text-[11px] text-accent dark:text-accent-dark hover:opacity-80 transition-opacity font-medium"
+            title={`Restart to update to ${updateStatus.version}`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark" />
+            Restart to update
           </button>
         )}
-        <span className="opacity-50">·</span>
         <button
-          onClick={onSync}
-          disabled={syncing}
-          className="text-accent dark:text-accent-dark hover:underline disabled:opacity-50"
+          onClick={onSettingsClick}
+          title="Settings"
+          className="text-warm-faint hover:text-warm-text dark:text-dark-muted dark:hover:text-dark-text transition-colors"
         >
-          {syncing ? 'syncing…' : 'sync now'}
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+          </svg>
         </button>
       </div>
     </div>
   )
+}
+
+function getSyncStatusText(
+  syncStatus: { phase: string; count: number; total: number } | null,
+  status: StatusInfo | null,
+): string {
+  if (syncStatus) {
+    if (syncStatus.phase === 'scanning') return `Scanning…`
+    if (syncStatus.phase === 'syncing') return `Indexing ${syncStatus.count}/${syncStatus.total}…`
+    if (syncStatus.phase === 'indexing') return `Building search index…`
+    if (syncStatus.phase === 'done') return `Synced · ${status?.totalCaptures ?? '…'} captures`
+  }
+  if (!status) return 'Loading…'
+  const lastSync = status.lastSyncedAt ? formatTimeAgo(status.lastSyncedAt) : 'never'
+  return `Synced ${lastSync} · ${status.totalCaptures} captures`
+}
+
+function formatTimeAgo(iso: string): string {
+  try {
+    const utcIso = iso.endsWith('Z') ? iso : iso + 'Z'
+    const diff = Date.now() - new Date(utcIso).getTime()
+    const minutes = Math.floor(diff / 60000)
+    if (minutes < 1) return 'just now'
+    if (minutes < 60) return `${minutes}m ago`
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return `${hours}h ago`
+    return `${Math.floor(hours / 24)}d ago`
+  } catch {
+    return iso
+  }
 }

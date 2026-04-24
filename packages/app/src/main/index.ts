@@ -13,7 +13,7 @@ import {
 } from '@spool-lab/core'
 import type { SchedulerEvent, ConnectorStatus, RegistryConnector } from '@spool-lab/core'
 import { setupTray } from './tray.js'
-import { setupAutoUpdater } from './updater.js'
+import { setupAutoUpdater, downloadUpdate as downloadUpdateImpl, quitAndInstall as quitAndInstallImpl } from './updater.js'
 import { linkDevConnectors, pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
 import { initUIPreferences, loadUIPreferences, saveThemeSource, type ThemeSource } from './uiPreferences.js'
 import { runFirstRunMigration } from './first-run-migration.js'
@@ -197,7 +197,8 @@ async function reloadConnectors(): Promise<void> {
   }
 }
 
-// ── IPC ──────────────────────────────────────────────────────────────────
+// ── IPC: captures + app ──────────────────────────────────────────────────
+
 ipcMain.handle('captures:search', (_e, { query, limit = 50 }: { query: string; limit?: number }) => {
   return searchCaptures(getDB(), query, { limit })
 })
@@ -206,27 +207,16 @@ ipcMain.handle('captures:list-recent', (_e, { limit = 100 }: { limit?: number } 
   return listRecentCaptures(getDB(), limit)
 })
 
-ipcMain.handle('captures:count', (_e, { platform }: { platform?: string } = {}) => {
-  return getCaptureCount(getDB(), platform)
-})
-
-ipcMain.handle('connectors:list', (): ConnectorStatus[] => {
-  if (!connectorRegistry || !syncScheduler) return []
-  return syncScheduler.getStatus().connectors
-})
-
-ipcMain.handle('connectors:sync-now', (_e, { id }: { id?: string } = {}) => {
-  if (!syncScheduler) return
-  if (id) syncScheduler.triggerNow(id)
-  else {
-    for (const c of connectorRegistry.list()) syncScheduler.triggerNow(c.id)
-  }
-})
-
 ipcMain.handle('app:get-status', () => ({
   dbPath: getDBPath(),
-  dbSize: getDBSize(),
+  dbSizeBytes: getDBSize(),
   ...getStatus(getDB()),
+}))
+
+ipcMain.handle('app:get-runtime-info', () => ({
+  isDev: !app.isPackaged,
+  appPath: app.getAppPath(),
+  appName: app.getName(),
 }))
 
 ipcMain.handle('app:get-theme', () => uiPreferences.themeSource)
@@ -234,21 +224,88 @@ ipcMain.handle('app:set-theme', (_e, { theme }: { theme: ThemeSource }) => {
   saveThemeSource(theme)
   nativeTheme.themeSource = theme
   uiPreferences.themeSource = theme
+  return { ok: true }
 })
+
+ipcMain.handle('app:get-theme-editor-state', () => null)
+ipcMain.handle('app:set-theme-editor-state', () => ({ ok: true }))
 
 ipcMain.handle('app:open-external', (_e, { url }: { url: string }) => {
   shell.openExternal(url)
 })
 
-// ── Connector management IPC ─────────────────────────────────────────────
+ipcMain.handle('app:copy-text', (_e, { text }: { text: string }) => {
+  require('electron').clipboard.writeText(text)
+  return { ok: true }
+})
+
+// ── IPC: connectors (Spool-shaped) ───────────────────────────────────────
+
+ipcMain.handle('connector:list', (): ConnectorStatus[] => {
+  if (!connectorRegistry || !syncScheduler) return []
+  return syncScheduler.getStatus().connectors
+})
+
+ipcMain.handle('connector:get-status', () => {
+  if (!syncScheduler) return { connectors: [], queueLength: 0, runningCount: 0 }
+  return syncScheduler.getStatus()
+})
+
+ipcMain.handle('connector:sync-now', (_e, { id }: { id?: string } = {}) => {
+  if (!syncScheduler) return { ok: false }
+  if (id) syncScheduler.triggerNow(id)
+  else for (const c of connectorRegistry.list()) syncScheduler.triggerNow(c.id)
+  return { ok: true }
+})
 
 ipcMain.handle('connector:set-enabled', (_e, { id, enabled }: { id: string; enabled: boolean }) => {
   const db = getDB()
   saveSyncState(db, { ...loadSyncState(db, id), enabled })
   if (enabled && syncScheduler) syncScheduler.triggerNow(id)
+  return { ok: true }
 })
 
-ipcMain.handle('connector:installed', () => getInstalledConnectorPackages())
+ipcMain.handle('connector:get-capture-count', (_e, { connectorId }: { connectorId: string }) => {
+  const db = getDB()
+  const row = db.prepare('SELECT COUNT(*) AS c FROM capture_connectors WHERE connector_id = ?').get(connectorId) as { c: number }
+  return row.c
+})
+
+ipcMain.handle('connector:check-auth', async (_e, { id }: { id: string }) => {
+  if (!connectorRegistry) return { kind: 'unknown' }
+  const c = connectorRegistry.get(id)
+  if (!c) return { kind: 'unknown' }
+  try {
+    return await c.checkAuth()
+  } catch (err) {
+    return { kind: 'error', message: err instanceof Error ? err.message : String(err) }
+  }
+})
+
+ipcMain.handle('connector:check-updates', () => ({}))
+ipcMain.handle('connector:update', (_e, _args: { id: string }) => ({ ok: true }))
+
+ipcMain.handle('connector:recheck-prerequisites', async (_e, { packageId }: { packageId: string }) => {
+  if (!connectorRegistry || !prerequisiteChecker) return { ok: false }
+  const pkg = connectorRegistry.getPackage(packageId)
+  if (!pkg) return { ok: false }
+  prerequisiteChecker.invalidate(packageId)
+  await prerequisiteChecker.check(pkg)
+  mainWindow?.webContents.send('connector:status-changed', { packageId })
+  return { ok: true }
+})
+
+ipcMain.handle('connector:install-cli', (_e, _args: { packageId: string; prereqId: string; installId?: string }) => {
+  return { ok: false, error: 'CLI install not supported in Daemon v0.1 — install manually with `pnpm dlx` or copy the install command.' }
+})
+ipcMain.handle('connector:install-cli-cancel', () => ({ ok: true }))
+ipcMain.handle('connector:copy-install-command', (_e, _args: { packageId: string; prereqId: string }) => {
+  return { ok: false, error: 'Install commands are listed in connector setup steps.' }
+})
+
+ipcMain.handle('connector:fetch-registry', async (): Promise<RegistryConnector[]> => {
+  try { return await fetchRegistry(fetch as any) } catch { return [] }
+})
 
 ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: string }) => {
   return withConnectorLock(async () => {
@@ -302,17 +359,13 @@ ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
   })
 })
 
-ipcMain.handle('connector:registry', async (): Promise<RegistryConnector[]> => {
-  try {
-    return await fetchRegistry(fetch as any)
-  } catch {
-    return []
-  }
-})
-
 ipcMain.handle('migration:run', async () => {
   return runFirstRunMigration(getDB(), userDataDir)
 })
+
+// ── Auto-update IPC ──────────────────────────────────────────────────────
+ipcMain.handle('spool:download-update', () => downloadUpdateImpl())
+ipcMain.handle('spool:install-update', () => quitAndInstallImpl())
 
 // ── Lifecycle ────────────────────────────────────────────────────────────
 app.whenReady().then(async () => {
