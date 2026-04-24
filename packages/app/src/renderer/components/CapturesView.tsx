@@ -39,35 +39,59 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
       .catch(() => setRegistry([]))
   }, [])
 
-  const installedSources = useMemo(() => {
-    const byPlatform = new Map<string, number>()
+  // Merged view of first-party sources (from registry) + any installed community
+  // connectors. Installed ones show with count; uninstalled ones show a dashed
+  // "+" affordance that opens an install confirm.
+  type ChipItem =
+    | { kind: 'installed'; label: string; color: string; count: number }
+    | { kind: 'suggestion'; packageName: string; label: string; color: string; description: string }
+
+  const chips = useMemo(() => {
+    const installedByPlatform = new Map<string, { label: string; color: string; count: number }>()
     for (const c of connectors) {
       const platform = c.platform ?? c.id
-      byPlatform.set(platform, (byPlatform.get(platform) ?? 0) + (connectorCounts[c.id] ?? 0))
+      const prev = installedByPlatform.get(platform)
+      installedByPlatform.set(platform, {
+        label: getSessionSourceLabel(platform),
+        color: getSessionSourceColor(platform),
+        count: (prev?.count ?? 0) + (connectorCounts[c.id] ?? 0),
+      })
     }
-    return Array.from(byPlatform.entries()).map(([platform, count]) => ({
-      label: getSessionSourceLabel(platform),
-      color: getSessionSourceColor(platform),
-      count,
-    }))
-  }, [connectors, connectorCounts])
-
-  // Suggested connectors for the empty state: first-party packages in the
-  // registry that aren't already installed, capped at 6 to keep the row calm.
-  const suggestedConnectors = useMemo(() => {
     const installedIds = new Set(connectors.map(c => c.id))
+    const installedPlatforms = new Set(connectors.map(c => c.platform ?? c.id))
+
+    const out: ChipItem[] = []
+
+    // 1. First-party connectors from the registry — installed ones render as
+    // installed, the rest render as suggestions. Order reflects registry order
+    // so the layout is stable across renders.
     const seenPackages = new Set<string>()
-    const out: Array<{ packageName: string; label: string; color: string; description: string }> = []
     for (const rc of registry) {
       if (!rc.firstParty) continue
-      if (installedIds.has(rc.id)) continue
       if (seenPackages.has(rc.name)) continue
       seenPackages.add(rc.name)
-      out.push({ packageName: rc.name, label: rc.label, color: rc.color, description: rc.description })
-      if (out.length >= 6) break
+      if (installedIds.has(rc.id)) {
+        const platform = rc.platform ?? rc.id
+        const entry = installedByPlatform.get(platform)
+        if (entry) {
+          out.push({ kind: 'installed', label: entry.label, color: entry.color, count: entry.count })
+          installedByPlatform.delete(platform)
+        }
+      } else {
+        out.push({ kind: 'suggestion', packageName: rc.name, label: rc.label, color: rc.color, description: rc.description })
+      }
     }
+
+    // 2. Any community / non-registry connectors that are installed but weren't
+    // surfaced via first-party iteration — append them so the user still sees them.
+    for (const [platform, entry] of installedByPlatform.entries()) {
+      if (installedPlatforms.has(platform)) {
+        out.push({ kind: 'installed', label: entry.label, color: entry.color, count: entry.count })
+      }
+    }
+
     return out
-  }, [connectors, registry])
+  }, [connectors, connectorCounts, registry])
 
   const [installing, setInstalling] = useState<string | null>(null)
   const [installError, setInstallError] = useState<string | null>(null)
@@ -94,7 +118,7 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
     ? 'results'
     : ((isSearching || !hasSettledQuery) ? 'loading' : 'empty')
 
-  const hasInstalled = installedSources.length > 0
+  const anyInstalled = chips.some(c => c.kind === 'installed')
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center px-8 pb-10 gap-0">
@@ -154,22 +178,89 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
         )}
       </div>
 
-      {hasInstalled ? (
-        <SourceChips sources={installedSources} onConnectClick={onConnectClick} />
-      ) : (
-        <EmptyStateSuggestions
-          suggestions={suggestedConnectors}
-          onInstall={handleInstallSuggestion}
-          installing={installing}
-          onBrowseAll={onConnectClick}
-        />
-      )}
+      <div className="flex flex-col items-center gap-2.5 max-w-[620px]">
+        {!anyInstalled && (
+          <p className="text-[11.5px] uppercase tracking-[0.1em] text-warm-faint dark:text-dark-muted font-mono select-none">
+            Connect your first source
+          </p>
+        )}
+        <div className="flex items-center gap-2 flex-wrap justify-center">
+          {chips.map((chip, i) => (
+            chip.kind === 'installed' ? (
+              <InstalledChip key={`i-${chip.label}-${i}`} chip={chip} />
+            ) : (
+              <SuggestionChip
+                key={`s-${chip.packageName}`}
+                chip={chip}
+                busy={installing === chip.packageName}
+                disabled={installing !== null}
+                onInstall={() => handleInstallSuggestion(chip)}
+              />
+            )
+          ))}
+          <button
+            onClick={onConnectClick}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
+                       border border-dashed border-warm-border2 dark:border-dark-border
+                       text-xs text-warm-faint dark:text-dark-muted select-none
+                       hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors cursor-pointer"
+          >
+            Browse all →
+          </button>
+        </div>
+      </div>
       {installError && (
         <p className="mt-3 text-[11.5px] font-mono text-red-500 dark:text-red-400 max-w-[520px] text-center">
           {installError}
         </p>
       )}
     </div>
+  )
+}
+
+function InstalledChip({ chip }: { chip: { label: string; color: string; count: number } }) {
+  return (
+    <div
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
+                 bg-warm-surface dark:bg-dark-surface
+                 border border-warm-border dark:border-dark-border
+                 text-xs text-warm-muted dark:text-dark-muted select-none"
+    >
+      <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: chip.color }} />
+      <span className="font-medium">{chip.label}</span>
+      <span className="text-warm-faint dark:text-dark-muted tabular-nums">{chip.count}</span>
+    </div>
+  )
+}
+
+function SuggestionChip({
+  chip,
+  busy,
+  disabled,
+  onInstall,
+}: {
+  chip: { packageName: string; label: string; color: string; description: string }
+  busy: boolean
+  disabled: boolean
+  onInstall: () => void
+}) {
+  return (
+    <button
+      onClick={onInstall}
+      disabled={disabled}
+      title={chip.description}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
+                 border border-dashed border-warm-border2 dark:border-dark-border
+                 bg-transparent
+                 text-xs text-warm-faint dark:text-dark-muted select-none
+                 hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 hover:bg-warm-surface/50 dark:hover:bg-dark-surface/50
+                 transition-colors cursor-pointer
+                 disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      <span className="w-1.5 h-1.5 rounded-full flex-none opacity-60" style={{ background: chip.color }} />
+      <span className="font-medium">{chip.label}</span>
+      <span className="text-warm-faint dark:text-dark-muted">{busy ? '…' : '+'}</span>
+    </button>
   )
 }
 
@@ -208,103 +299,3 @@ function CaptureSuggestionRow({ result }: { result: CaptureResult }) {
   )
 }
 
-interface SourceChipsProps {
-  sources: Array<{ label: string; color: string; count: number }>
-  onConnectClick: () => void
-}
-
-function SourceChips({ sources, onConnectClick }: SourceChipsProps) {
-  return (
-    <div className="flex items-center gap-2 flex-wrap justify-center">
-      {sources.map((src, i) => (
-        <div
-          key={`${src.label}-${i}`}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
-                     bg-warm-surface dark:bg-dark-surface
-                     border border-warm-border dark:border-dark-border
-                     text-xs text-warm-muted dark:text-dark-muted select-none"
-        >
-          <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: src.color }} />
-          <span className="font-medium">{src.label}</span>
-          <span className="text-warm-faint dark:text-dark-muted tabular-nums">{src.count}</span>
-        </div>
-      ))}
-      <button
-        onClick={onConnectClick}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
-                   border border-dashed border-warm-border2 dark:border-dark-border
-                   text-xs text-warm-faint dark:text-dark-muted select-none
-                   hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors cursor-pointer"
-      >
-        <span>+ Connect</span>
-      </button>
-    </div>
-  )
-}
-
-function EmptyStateSuggestions({
-  suggestions,
-  onInstall,
-  installing,
-  onBrowseAll,
-}: {
-  suggestions: Array<{ packageName: string; label: string; color: string; description: string }>
-  onInstall: (pkg: { packageName: string; label: string; description: string }) => void
-  installing: string | null
-  onBrowseAll: () => void
-}) {
-  return (
-    <div className="flex flex-col items-center gap-3 max-w-[560px]">
-      <p className="text-[11.5px] uppercase tracking-[0.1em] text-warm-faint dark:text-dark-muted font-mono select-none">
-        Connect your first source
-      </p>
-      {suggestions.length > 0 ? (
-        <div className="flex items-center gap-2 flex-wrap justify-center">
-          {suggestions.map(s => {
-            const busy = installing === s.packageName
-            const anyBusy = installing !== null
-            return (
-              <button
-                key={s.packageName}
-                onClick={() => onInstall(s)}
-                disabled={anyBusy}
-                title={s.description}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
-                           bg-warm-surface dark:bg-dark-surface
-                           border border-warm-border dark:border-dark-border
-                           text-xs text-warm-text dark:text-dark-text select-none
-                           hover:border-accent/40 dark:hover:border-accent-dark/40 hover:text-accent dark:hover:text-accent-dark transition-colors
-                           disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: s.color }} />
-                <span className="font-medium">{s.label}</span>
-                <span className="text-warm-faint dark:text-dark-muted">
-                  {busy ? '…' : '＋'}
-                </span>
-              </button>
-            )
-          })}
-          <button
-            onClick={onBrowseAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
-                       border border-dashed border-warm-border2 dark:border-dark-border
-                       text-xs text-warm-faint dark:text-dark-muted select-none
-                       hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors cursor-pointer"
-          >
-            Browse all →
-          </button>
-        </div>
-      ) : (
-        <button
-          onClick={onBrowseAll}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full
-                     border border-dashed border-warm-border2 dark:border-dark-border
-                     text-xs text-warm-faint dark:text-dark-muted select-none
-                     hover:text-accent dark:hover:text-accent-dark hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors cursor-pointer"
-        >
-          <span>+ Connect a source</span>
-        </button>
-      )}
-    </div>
-  )
-}

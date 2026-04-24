@@ -445,18 +445,30 @@ ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: s
         : null
       const result = workspaceResult ?? await downloadAndInstall(packageName, connectorsDir, fetch as any)
       if (!packageName.startsWith('@spool-lab/') && trustStore) trustStore.add(packageName)
-      // Clear stale state
+
+      // Clear stale sync state + collect connector ids to auto-enable after reload
+      let newConnectorIds: string[] = []
       try {
         const pkgJsonPath = join(connectorsDir, 'node_modules', ...result.name.split('/'), 'package.json')
         const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'))
-        const ids: string[] = Array.isArray(pkgJson.spool?.connectors)
+        newConnectorIds = Array.isArray(pkgJson.spool?.connectors)
           ? pkgJson.spool.connectors.map((c: any) => c.id).filter(Boolean)
           : pkgJson.spool?.id ? [pkgJson.spool.id] : []
-        for (const cid of ids) {
+        for (const cid of newConnectorIds) {
           getDB().prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(cid)
         }
       } catch {}
+
       await reloadConnectors()
+
+      // Auto-enable just-installed connectors and trigger an immediate first sync.
+      // Matches the empty-state expectation: "click → it starts working".
+      const db = getDB()
+      for (const cid of newConnectorIds) {
+        saveSyncState(db, { ...loadSyncState(db, cid), enabled: true })
+        syncScheduler?.triggerNow(cid)
+      }
+
       mainWindow?.webContents.send('connector:event', { type: 'installed', name: result.name, version: result.version })
       return { ok: true, name: result.name, version: result.version }
     } catch (err) {
