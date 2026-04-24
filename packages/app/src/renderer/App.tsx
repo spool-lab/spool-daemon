@@ -1,10 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { CapturesView } from './components/CapturesView'
 import StatusBar from './components/StatusBar'
+import SourcesPanel from './components/SourcesPanel'
+import SettingsPanel from './components/SettingsPanel'
+
+type View = 'captures' | 'sources' | 'settings'
 
 export default function App() {
+  const [view, setView] = useState<View>('captures')
+
   useEffect(() => {
-    // Apply theme class on mount and when system changes
     const apply = async () => {
       const theme = await window.spoolDaemon.getTheme()
       const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -18,11 +23,16 @@ export default function App() {
   }, [])
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-white text-warm-text dark:bg-dark-bg dark:text-dark-text">
+    <div className="flex h-screen w-screen flex-col bg-warm-bg text-warm-text dark:bg-dark-bg dark:text-dark-text">
       <div className="flex-1 overflow-hidden">
-        <CapturesView />
+        {view === 'captures' && <CapturesView />}
+        {view === 'sources' && <SourcesPanel onClose={() => setView('captures')} />}
+        {view === 'settings' && <SettingsPanel onClose={() => setView('captures')} />}
       </div>
-      <StatusBar />
+      <StatusBar
+        onOpenSources={() => setView('sources')}
+        onOpenSettings={() => setView('settings')}
+      />
     </div>
   )
 }

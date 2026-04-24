@@ -1,19 +1,22 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, net, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, powerMonitor, shell } from 'electron'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   setDBPath, getDB, getDBPath, getDBSize,
   ConnectorRegistry, SyncScheduler,
   loadConnectors,
   loadSyncState, saveSyncState,
+  downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry,
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
   searchCaptures, listRecentCaptures, getCaptureCount, getStatus,
 } from '@spool-lab/core'
-import type { SchedulerEvent, ConnectorStatus } from '@spool-lab/core'
+import type { SchedulerEvent, ConnectorStatus, RegistryConnector } from '@spool-lab/core'
 import { setupTray } from './tray.js'
 import { setupAutoUpdater } from './updater.js'
-import { linkDevConnectors, pruneBrokenConnectorLinks } from './dev-connectors.js'
+import { linkDevConnectors, pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
 import { initUIPreferences, loadUIPreferences, saveThemeSource, type ThemeSource } from './uiPreferences.js'
+import { runFirstRunMigration } from './first-run-migration.js'
 
 const isDevMode = Boolean(process.env['ELECTRON_RENDERER_URL'])
 
@@ -103,15 +106,72 @@ async function bootstrapConnectors(): Promise<void> {
 
   connectorRegistry = new ConnectorRegistry()
   trustStore = new TrustStore(userDataDir)
-  const execCapabilityImpl = makeExecCapability()
-  const prerequisiteChecker = new PrerequisiteChecker(execCapabilityImpl)
+  execCapabilityImpl = makeExecCapability()
+  prerequisiteChecker = new PrerequisiteChecker(execCapabilityImpl)
 
   pruneBrokenConnectorLinks(userDataDir)
   if (!app.isPackaged) {
-    // Workspace root is two levels above packages/app at dev time
     linkDevConnectors(userDataDir, resolve(process.cwd(), '../..'))
   }
 
+  await reloadConnectors()
+
+  syncScheduler = new SyncScheduler(db, connectorRegistry)
+  syncScheduler.on((event: SchedulerEvent) => {
+    console.log('[scheduler]', event.type, 'connectorId' in event ? event.connectorId : '')
+    mainWindow?.webContents.send('scheduler:event', event)
+  })
+  syncScheduler.start()
+
+  powerMonitor.on('resume', () => syncScheduler?.onWake())
+}
+
+// ── Connector install/uninstall helpers ──────────────────────────────────
+
+let connectorOpQueue: Promise<unknown> = Promise.resolve()
+function withConnectorLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = connectorOpQueue.then(fn, fn)
+  connectorOpQueue = next.then(() => {}, () => {})
+  return next as Promise<T>
+}
+
+interface InstalledPkg { packageName: string; version: string; connectorId: string; platform: string }
+
+function getInstalledConnectorPackages(): InstalledPkg[] {
+  const connectorsDir = join(userDataDir, 'connectors')
+  const nodeModules = join(connectorsDir, 'node_modules')
+  if (!existsSync(nodeModules)) return []
+  const out: InstalledPkg[] = []
+  for (const entry of readdirSync(nodeModules)) {
+    if (entry.startsWith('.')) continue
+    const dirs = entry.startsWith('@')
+      ? readdirSync(join(nodeModules, entry)).map(s => join(entry, s))
+      : [entry]
+    for (const dir of dirs) {
+      const pkgPath = join(nodeModules, dir, 'package.json')
+      if (!existsSync(pkgPath)) continue
+      try {
+        const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+        if (pkg.spool?.type !== 'connector') continue
+        const list = Array.isArray(pkg.spool.connectors) ? pkg.spool.connectors : (pkg.spool.id ? [{ id: pkg.spool.id, platform: pkg.spool.platform }] : [])
+        for (const c of list) {
+          if (c.id) out.push({
+            packageName: pkg.name,
+            version: pkg.version ?? '0.0.0',
+            connectorId: c.id,
+            platform: c.platform ?? '',
+          })
+        }
+      } catch {}
+    }
+  }
+  return out
+}
+
+let execCapabilityImpl: ReturnType<typeof makeExecCapability>
+let prerequisiteChecker: PrerequisiteChecker
+
+async function reloadConnectors(): Promise<void> {
   await loadConnectors({
     connectorsDir: join(userDataDir, 'connectors'),
     capabilityImpls: {
@@ -128,25 +188,13 @@ async function bootstrapConnectors(): Promise<void> {
       warn: (msg, fields) => console.warn(`[loader] ${msg}`, fields ?? ''),
       error: (msg, fields) => console.error(`[loader] ${msg}`, fields ?? ''),
     },
-    trustStore,
+    trustStore: trustStore!,
   })
-
-  // Auto-enable any connector that has no sync state row yet.
-  // M2 expedient — M3 will add UI for user-controlled enable/disable.
-  for (const connector of connectorRegistry.list()) {
-    const state = loadSyncState(db, connector.id)
-    const row = db.prepare('SELECT 1 FROM connector_sync_state WHERE connector_id = ?').get(connector.id)
-    if (!row) saveSyncState(db, { ...state, enabled: true })
+  // Auto-enable any newly loaded connectors
+  for (const c of connectorRegistry.list()) {
+    const row = getDB().prepare('SELECT 1 FROM connector_sync_state WHERE connector_id = ?').get(c.id)
+    if (!row) saveSyncState(getDB(), { ...loadSyncState(getDB(), c.id), enabled: true })
   }
-
-  syncScheduler = new SyncScheduler(db, connectorRegistry)
-  syncScheduler.on((event: SchedulerEvent) => {
-    console.log('[scheduler]', event.type, 'connectorId' in event ? event.connectorId : '')
-    mainWindow?.webContents.send('scheduler:event', event)
-  })
-  syncScheduler.start()
-
-  powerMonitor.on('resume', () => syncScheduler?.onWake())
 }
 
 // ── IPC ──────────────────────────────────────────────────────────────────
@@ -190,6 +238,80 @@ ipcMain.handle('app:set-theme', (_e, { theme }: { theme: ThemeSource }) => {
 
 ipcMain.handle('app:open-external', (_e, { url }: { url: string }) => {
   shell.openExternal(url)
+})
+
+// ── Connector management IPC ─────────────────────────────────────────────
+
+ipcMain.handle('connector:set-enabled', (_e, { id, enabled }: { id: string; enabled: boolean }) => {
+  const db = getDB()
+  saveSyncState(db, { ...loadSyncState(db, id), enabled })
+  if (enabled && syncScheduler) syncScheduler.triggerNow(id)
+})
+
+ipcMain.handle('connector:installed', () => getInstalledConnectorPackages())
+
+ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: string }) => {
+  return withConnectorLock(async () => {
+    try {
+      const connectorsDir = join(userDataDir, 'connectors')
+      const workspaceResult = !app.isPackaged
+        ? installFromWorkspace(packageName, userDataDir, resolve(process.cwd(), '..', '..'))
+        : null
+      const result = workspaceResult ?? await downloadAndInstall(packageName, connectorsDir, fetch as any)
+      if (!packageName.startsWith('@spool-lab/') && trustStore) trustStore.add(packageName)
+      // Clear stale state
+      try {
+        const pkgJsonPath = join(connectorsDir, 'node_modules', ...result.name.split('/'), 'package.json')
+        const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'))
+        const ids: string[] = Array.isArray(pkgJson.spool?.connectors)
+          ? pkgJson.spool.connectors.map((c: any) => c.id).filter(Boolean)
+          : pkgJson.spool?.id ? [pkgJson.spool.id] : []
+        for (const cid of ids) {
+          getDB().prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(cid)
+        }
+      } catch {}
+      await reloadConnectors()
+      return { ok: true, name: result.name, version: result.version }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+})
+
+ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
+  return withConnectorLock(async () => {
+    try {
+      const all = getInstalledConnectorPackages()
+      const pkg = all.find(p => p.connectorId === id)
+      if (!pkg) return { ok: false, error: `No installed package for connector "${id}"` }
+      const siblings = all.filter(p => p.packageName === pkg.packageName)
+      for (const s of siblings) {
+        connectorRegistry.remove(s.connectorId)
+        syncScheduler?.cancelIfRunning(s.connectorId)
+      }
+      uninstallConnector(pkg.packageName, join(userDataDir, 'connectors'))
+      const db = getDB()
+      for (const s of siblings) {
+        try { db.prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(s.connectorId) } catch {}
+        try { deleteConnectorItems(db, s.connectorId) } catch {}
+      }
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+})
+
+ipcMain.handle('connector:registry', async (): Promise<RegistryConnector[]> => {
+  try {
+    return await fetchRegistry(fetch as any)
+  } catch {
+    return []
+  }
+})
+
+ipcMain.handle('migration:run', async () => {
+  return runFirstRunMigration(getDB(), userDataDir)
 })
 
 // ── Lifecycle ────────────────────────────────────────────────────────────

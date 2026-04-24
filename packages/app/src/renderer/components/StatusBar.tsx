@@ -21,7 +21,12 @@ function formatRelative(iso: string | null): string {
   return `${day}d ago`
 }
 
-export default function StatusBar() {
+interface Props {
+  onOpenSources?: () => void
+  onOpenSettings?: () => void
+}
+
+export default function StatusBar({ onOpenSources, onOpenSettings }: Props = {}) {
   const [status, setStatus] = useState<Status | null>(null)
   const [syncing, setSyncing] = useState(false)
 
@@ -68,13 +73,26 @@ export default function StatusBar() {
         <span className="opacity-50">·</span>
         <span>last sync {formatRelative(status?.lastSyncedAt ?? null)}</span>
       </div>
-      <button
-        onClick={onSync}
-        disabled={syncing}
-        className="text-accent dark:text-accent-dark hover:underline disabled:opacity-50"
-      >
-        {syncing ? 'syncing…' : 'sync now'}
-      </button>
+      <div className="flex items-center gap-3">
+        {onOpenSources && (
+          <button onClick={onOpenSources} className="hover:text-warm-text dark:hover:text-dark-text">
+            sources
+          </button>
+        )}
+        {onOpenSettings && (
+          <button onClick={onOpenSettings} className="hover:text-warm-text dark:hover:text-dark-text">
+            settings
+          </button>
+        )}
+        <span className="opacity-50">·</span>
+        <button
+          onClick={onSync}
+          disabled={syncing}
+          className="text-accent dark:text-accent-dark hover:underline disabled:opacity-50"
+        >
+          {syncing ? 'syncing…' : 'sync now'}
+        </button>
+      </div>
     </div>
   )
 }
