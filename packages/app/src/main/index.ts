@@ -16,7 +16,7 @@ import {
 import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, UpdateInfo } from '@spool-lab/core'
 import { setupTray } from './tray.js'
 import { setupAutoUpdater, downloadUpdate as downloadUpdateImpl, quitAndInstall as quitAndInstallImpl } from './updater.js'
-import { linkDevConnectors, pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
+import { pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
 import { initUIPreferences, loadUIPreferences, saveThemeSource, saveThemeEditor, saveSearchSort, type ThemeSource, type SearchSortOrder } from './uiPreferences.js'
 import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
@@ -142,9 +142,10 @@ async function bootstrapConnectors(): Promise<void> {
   prerequisiteChecker = new PrerequisiteChecker(execCapabilityImpl)
 
   pruneBrokenConnectorLinks(daemonDir)
-  if (!app.isPackaged) {
-    linkDevConnectors(daemonDir, resolve(process.cwd(), '../..'))
-  }
+  // No auto-symlink in dev — dev matches prod (clean default; user installs
+  // from chip / registry / Settings). `installFromWorkspace` still routes
+  // dev install clicks to local workspace tarballs in connector:install,
+  // so installing a built-in in dev doesn't round-trip npm.
 
   await reloadConnectors()
 
