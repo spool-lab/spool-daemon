@@ -1,4 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" width="88" height="88" fill="none" stroke="#000000">
-  <circle cx="44" cy="44" r="32" stroke-width="5.5" stroke-dasharray="9 9"/>
-  <circle cx="44" cy="44" r="11" fill="#000000" stroke="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" preserveAspectRatio="xMidYMid meet">
+  <g transform="translate(44 44) scale(2.5) translate(-16 -16)" fill="#000000">
+    <path d="
+      M 4 9
+      C 4 6.5 9 4 16 4
+      C 23 4 28 6.5 28 9
+      L 28 22
+      C 28 24.5 23 27 16 27
+      C 9 27 4 24.5 4 22
+      Z
+    "/>
+    <ellipse cx="16" cy="9" rx="9" ry="3" fill="#FFFFFF"/>
+    <ellipse cx="16" cy="9" rx="2.6" ry="0.95" fill="#000000"/>
+  </g>
 </svg>
