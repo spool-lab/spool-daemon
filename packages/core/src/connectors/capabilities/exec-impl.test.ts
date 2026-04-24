@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { makeExecCapability } from './exec-impl.js'
 
-describe('makeExecCapability', () => {
+// Each case spawns `zsh -ilc ...` (interactive login shell) so real user env
+// is inherited. Shell startup dominates runtime and can easily exceed the 5s
+// vitest default on machines with heavy .zshrc (nvm/fnm/plugins). Give each
+// case enough headroom that an unusually slow shell init doesn't flake.
+describe('makeExecCapability', { timeout: 30_000 }, () => {
   const exec = makeExecCapability()
 
   it('runs a command and returns stdout', async () => {

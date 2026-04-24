@@ -10,7 +10,11 @@
       "persistent": true
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build", "@spool-lab/daemon-core#rebuild:native"]
+    },
+    "rebuild:native": {
+      "cache": false,
+      "outputs": []
     },
     "lint": {},
     "clean": {
