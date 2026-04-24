@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build Spool Daemon from source and install it into /Applications.
+# Intended for local testing on Apple Silicon.
+
+[[ "$(uname)" == "Darwin" ]] || { echo "dev-install-mac: macOS only"; exit 1; }
+[[ "$(uname -m)" == "arm64" ]] || { echo "dev-install-mac: Apple Silicon only"; exit 1; }
+
+cd "$(dirname "$0")/.."
+
+APP_NAME="Spool Daemon"
+DEST="/Applications/${APP_NAME}.app"
+BUILT="packages/app/dist/mac-arm64/${APP_NAME}.app"
+
+echo "==> Quitting running ${APP_NAME}…"
+osascript -e "quit app \"${APP_NAME}\"" 2>/dev/null || true
+
+echo "==> Building (pnpm -F @spool-daemon/app build:mac)…"
+pnpm -F @spool-daemon/app build:mac
+
+[[ -d "$BUILT" ]] || { echo "dev-install-mac: build output not found at $BUILT"; exit 1; }
+
+echo "==> Installing to ${DEST}…"
+rm -rf "$DEST"
+cp -R "$BUILT" "$DEST"
+
+xattr -rd com.apple.quarantine "$DEST" 2>/dev/null || true
+
+echo "==> Launching…"
+open "$DEST"
