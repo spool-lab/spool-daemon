@@ -57,17 +57,37 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
   const suggestedConnectors = useMemo(() => {
     const installedIds = new Set(connectors.map(c => c.id))
     const seenPackages = new Set<string>()
-    const out: Array<{ packageName: string; label: string; color: string }> = []
+    const out: Array<{ packageName: string; label: string; color: string; description: string }> = []
     for (const rc of registry) {
       if (!rc.firstParty) continue
       if (installedIds.has(rc.id)) continue
       if (seenPackages.has(rc.name)) continue
       seenPackages.add(rc.name)
-      out.push({ packageName: rc.name, label: rc.label, color: rc.color })
+      out.push({ packageName: rc.name, label: rc.label, color: rc.color, description: rc.description })
       if (out.length >= 6) break
     }
     return out
   }, [connectors, registry])
+
+  const [installing, setInstalling] = useState<string | null>(null)
+  const [installError, setInstallError] = useState<string | null>(null)
+
+  const handleInstallSuggestion = async (pkg: { packageName: string; label: string; description: string }) => {
+    const ok = window.confirm(
+      `Install ${pkg.label}?\n\n${pkg.description}\n\nPackage: ${pkg.packageName}\n\nSpool Daemon will download it from npm and start syncing in the background. You can disable or uninstall it anytime from Settings.`
+    )
+    if (!ok) return
+    setInstalling(pkg.packageName)
+    setInstallError(null)
+    try {
+      const result = await window.spool.connectors.install(pkg.packageName)
+      if (!result.ok) setInstallError(`${pkg.label}: ${result.error ?? 'Install failed'}`)
+    } catch (err) {
+      setInstallError(`${pkg.label}: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setInstalling(null)
+    }
+  }
 
   const showPreview = query.trim().length > 0
   const previewState = suggestions.length > 0
@@ -98,9 +118,6 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
           variant="home"
           placeholder="Search your captures…"
         />
-        <p className="mt-2 px-3 text-[11px] text-warm-faint dark:text-dark-muted select-none">
-          Space = all terms. Quotes = exact phrase.
-        </p>
         {showPreview && (
           <div
             className={[
@@ -142,8 +159,15 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
       ) : (
         <EmptyStateSuggestions
           suggestions={suggestedConnectors}
+          onInstall={handleInstallSuggestion}
+          installing={installing}
           onBrowseAll={onConnectClick}
         />
+      )}
+      {installError && (
+        <p className="mt-3 text-[11.5px] font-mono text-red-500 dark:text-red-400 max-w-[520px] text-center">
+          {installError}
+        </p>
       )}
     </div>
   )
@@ -220,9 +244,13 @@ function SourceChips({ sources, onConnectClick }: SourceChipsProps) {
 
 function EmptyStateSuggestions({
   suggestions,
+  onInstall,
+  installing,
   onBrowseAll,
 }: {
-  suggestions: Array<{ packageName: string; label: string; color: string }>
+  suggestions: Array<{ packageName: string; label: string; color: string; description: string }>
+  onInstall: (pkg: { packageName: string; label: string; description: string }) => void
+  installing: string | null
   onBrowseAll: () => void
 }) {
   return (
@@ -232,21 +260,30 @@ function EmptyStateSuggestions({
       </p>
       {suggestions.length > 0 ? (
         <div className="flex items-center gap-2 flex-wrap justify-center">
-          {suggestions.map(s => (
-            <button
-              key={s.packageName}
-              onClick={onBrowseAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
-                         bg-warm-surface dark:bg-dark-surface
-                         border border-warm-border dark:border-dark-border
-                         text-xs text-warm-text dark:text-dark-text select-none
-                         hover:border-accent/40 dark:hover:border-accent-dark/40 hover:text-accent dark:hover:text-accent-dark transition-colors cursor-pointer"
-            >
-              <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: s.color }} />
-              <span className="font-medium">{s.label}</span>
-              <span className="text-warm-faint dark:text-dark-muted">＋</span>
-            </button>
-          ))}
+          {suggestions.map(s => {
+            const busy = installing === s.packageName
+            const anyBusy = installing !== null
+            return (
+              <button
+                key={s.packageName}
+                onClick={() => onInstall(s)}
+                disabled={anyBusy}
+                title={s.description}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
+                           bg-warm-surface dark:bg-dark-surface
+                           border border-warm-border dark:border-dark-border
+                           text-xs text-warm-text dark:text-dark-text select-none
+                           hover:border-accent/40 dark:hover:border-accent-dark/40 hover:text-accent dark:hover:text-accent-dark transition-colors
+                           disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: s.color }} />
+                <span className="font-medium">{s.label}</span>
+                <span className="text-warm-faint dark:text-dark-muted">
+                  {busy ? '…' : '＋'}
+                </span>
+              </button>
+            )
+          })}
           <button
             onClick={onBrowseAll}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
