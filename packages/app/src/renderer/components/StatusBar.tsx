@@ -21,7 +21,13 @@ export default function StatusBar({
 
   useEffect(() => {
     if (!window.spool) return
-    window.spool.getStatus().then(setStatus).catch(console.error)
+    const refresh = () => window.spool.getStatus().then(setStatus).catch(console.error)
+    refresh()
+    // Sync events fire when captures land — refresh count + last-synced text.
+    const off = window.spool.connectors.onEvent(refresh)
+    // Wall-clock tick so "last sync 30s ago" → "1m ago" updates without an event.
+    const id = window.setInterval(refresh, 30_000)
+    return () => { off(); window.clearInterval(id) }
   }, [syncStatus])
 
   useEffect(() => {
