@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Capture, CaptureResult, ConnectorStatus } from '@spool-lab/core'
+import type { CaptureResult, ConnectorStatus } from '@spool-lab/core'
 import SearchBar from './SearchBar.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
 
@@ -10,22 +10,16 @@ interface Props {
 
 export function CapturesView({ onConnectClick, isDev }: Props) {
   const [query, setQuery] = useState('')
-  const [recent, setRecent] = useState<Capture[]>([])
   const [results, setResults] = useState<CaptureResult[]>([])
   const [searching, setSearching] = useState(false)
   const [hasSettledQuery, setHasSettledQuery] = useState(true)
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([])
   const [connectorCounts, setConnectorCounts] = useState<Record<string, number>>({})
 
-  // Recent captures + connector counts
   useEffect(() => {
     const refresh = async () => {
       try {
-        const [r, c] = await Promise.all([
-          window.spool.listRecent(50),
-          window.spool.connectors.list(),
-        ])
-        setRecent(r)
+        const c = await window.spool.connectors.list()
         setConnectors(c)
         const counts: Record<string, number> = {}
         for (const con of c) counts[con.id] = await window.spool.connectors.getCaptureCount(con.id)
@@ -128,16 +122,6 @@ export function CapturesView({ onConnectClick, isDev }: Props) {
       {!showPreview && (
         <SourceChips sources={captureSources} onConnectClick={onConnectClick} />
       )}
-      {!showPreview && recent.length > 0 && (
-        <div className="mt-12 w-full max-w-[600px]">
-          <div className="text-[11px] uppercase tracking-[0.04em] font-mono text-warm-faint dark:text-dark-muted mb-2 px-1">
-            Recent
-          </div>
-          <ul className="divide-y divide-warm-border dark:divide-dark-border border border-warm-border dark:border-dark-border rounded-xl overflow-hidden bg-warm-surface/40 dark:bg-dark-surface/40">
-            {recent.slice(0, 8).map(c => <RecentRow key={c.captureUuid} capture={c} />)}
-          </ul>
-        </div>
-      )}
     </div>
   )
 }
@@ -174,29 +158,6 @@ function CaptureSuggestionRow({ result }: { result: CaptureResult }) {
         />
       </span>
     </button>
-  )
-}
-
-function RecentRow({ capture }: { capture: Capture }) {
-  return (
-    <li>
-      <button
-        onClick={() => window.spool.connectors.openExternal(capture.url)}
-        className="w-full text-left px-4 py-2.5 flex items-start gap-3
-                   hover:bg-warm-surface dark:hover:bg-dark-surface
-                   transition-[background-color,color] duration-150"
-      >
-        <SuggestionDot color={getSessionSourceColor(capture.platform)} />
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm text-warm-text dark:text-dark-text truncate">
-            {capture.title || capture.url}
-          </span>
-          <span className="block text-xs text-warm-faint dark:text-dark-muted truncate">
-            {capture.platform}{capture.author ? ` · ${capture.author}` : ''}
-          </span>
-        </span>
-      </button>
-    </li>
   )
 }
 
