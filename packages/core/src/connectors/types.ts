@@ -153,6 +153,7 @@ export interface SyncJob {
 export interface ConnectorPackage {
   id: string
   packageName: string
+  version: string
   rootDir: string
   connectors: Connector[]
   prerequisites?: import('@spool-lab/connector-sdk').Prerequisite[]

@@ -326,6 +326,7 @@ async function loadOneConnector(
     const connectorPkg: import('./types.js').ConnectorPackage = {
       id: pkg.name,
       packageName: pkg.name,
+      version: pkg.version,
       rootDir: pkg.dir,
       connectors: [instance],
     }

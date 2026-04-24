@@ -129,8 +129,16 @@ export class SyncScheduler {
   // ── Status ────────────────────────────────────────────────────────────────
 
   getStatus(): SchedulerStatus {
+    // Build a connector-id → package lookup so version / packageName / packageId
+    // can be surfaced on each ConnectorStatus.
+    const pkgByConnectorId = new Map<string, ReturnType<typeof this.registry.listPackages>[number]>()
+    for (const pkg of this.registry.listPackages()) {
+      for (const c of pkg.connectors) pkgByConnectorId.set(c.id, pkg)
+    }
+
     const connectors: ConnectorStatus[] = this.registry.list().map(c => {
       const state = loadSyncState(this.db, c.id)
+      const pkg = pkgByConnectorId.get(c.id)
       return {
         id: c.id,
         label: c.label,
@@ -140,8 +148,9 @@ export class SyncScheduler {
         enabled: state.enabled,
         syncing: this.running.has(c.id),
         bundled: false,
-        version: '0.0.0',
-        packageName: '',
+        version: pkg?.version ?? '0.0.0',
+        packageName: pkg?.packageName ?? '',
+        ...(pkg?.id ? { packageId: pkg.id } : {}),
         state,
       }
     })
