@@ -8,7 +8,7 @@ import {
   ConnectorRegistry, SyncScheduler,
   loadConnectors,
   loadSyncState, saveSyncState,
-  downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry, checkForUpdates,
+  downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry, checkForUpdates, resolveNpmPackage,
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
   searchCaptures, listRecentCaptures, getCaptureCount, getStatus,
@@ -34,6 +34,16 @@ initUIPreferences(daemonDir)
 const uiPreferences = loadUIPreferences()
 nativeTheme.themeSource = uiPreferences.themeSource
 
+// Custom URL scheme so spool-daemon://connector/install/<pkg> deep links
+// from a browser launch / wake the Daemon and trigger an install confirm.
+if (process.defaultApp) {
+  if (process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('spool-daemon', process.execPath, [process.argv[1]!])
+  }
+} else {
+  app.setAsDefaultProtocolClient('spool-daemon')
+}
+
 // Single instance lock — Daemon should only run once
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -50,14 +60,16 @@ let trustStore: TrustStore | null = null
 // ── Window ───────────────────────────────────────────────────────────────
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1100,
-    height: 720,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141410' : '#ffffff',
-    titleBarStyle: 'hiddenInset',
+    title: 'Spool Daemon',
+    width: 860,
+    height: 620,
+    minWidth: 640,
+    minHeight: 480,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141410' : '#FAFAF8',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
       contextIsolation: true,
+      nodeIntegration: false,
     },
   })
 
@@ -436,17 +448,16 @@ ipcMain.handle('connector:fetch-registry', async (): Promise<RegistryConnector[]
   }
 })
 
-ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: string }) => {
+function installConnectorPackage(packageName: string): Promise<{ ok: true; name: string; version: string } | { ok: false; error: string }> {
   return withConnectorLock(async () => {
     try {
       const connectorsDir = join(daemonDir, 'connectors')
       const workspaceResult = !app.isPackaged
         ? installFromWorkspace(packageName, daemonDir, resolve(process.cwd(), '..', '..'))
         : null
-      const result = workspaceResult ?? await downloadAndInstall(packageName, connectorsDir, fetch as any)
+      const result = workspaceResult ?? await downloadAndInstall(packageName, connectorsDir, proxyFetch as any)
       if (!packageName.startsWith('@spool-lab/') && trustStore) trustStore.add(packageName)
 
-      // Clear stale sync state + collect connector ids to auto-enable after reload
       let newConnectorIds: string[] = []
       try {
         const pkgJsonPath = join(connectorsDir, 'node_modules', ...result.name.split('/'), 'package.json')
@@ -461,8 +472,6 @@ ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: s
 
       await reloadConnectors()
 
-      // Auto-enable just-installed connectors and trigger an immediate first sync.
-      // Matches the empty-state expectation: "click → it starts working".
       const db = getDB()
       for (const cid of newConnectorIds) {
         saveSyncState(db, { ...loadSyncState(db, cid), enabled: true })
@@ -475,6 +484,107 @@ ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: s
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
   })
+}
+
+ipcMain.handle('connector:install', (_e, { packageName }: { packageName: string }) => installConnectorPackage(packageName))
+
+// ── Deep link install (spool-daemon://connector/install/<package>) ───────
+
+const VALID_NPM_NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/
+
+function parseDeepLink(url: string): { action: 'install'; packageName: string } | null {
+  const m = url.match(/^spool-daemon:\/\/connector\/install\/(.+)$/)
+  if (!m) return null
+  const packageName = decodeURIComponent(m[1]!)
+  if (!VALID_NPM_NAME.test(packageName)) return null
+  return { action: 'install', packageName }
+}
+
+async function handleDeepLink(url: string): Promise<void> {
+  const parsed = parseDeepLink(url)
+  if (!parsed) return
+
+  const isFirstParty = parsed.packageName.startsWith('@spool-lab/')
+
+  let info: Awaited<ReturnType<typeof resolveNpmPackage>>
+  try {
+    info = await resolveNpmPackage(parsed.packageName, proxyFetch as any)
+  } catch {
+    if (mainWindow) await dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      message: 'Connector not found',
+      detail: `Could not find "${parsed.packageName}" on npm.`,
+    })
+    return
+  }
+
+  if (!info.isConnector) {
+    if (mainWindow) await dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      message: 'Not a connector',
+      detail: `"${parsed.packageName}" is not a Spool connector.`,
+    })
+    return
+  }
+
+  const displayName = info.label ?? parsed.packageName
+  const nameSegments = parsed.packageName.startsWith('@') ? parsed.packageName.split('/') : [parsed.packageName]
+  const installedPkgPath = join(daemonDir, 'connectors', 'node_modules', ...nameSegments, 'package.json')
+  let installedVersion: string | null = null
+  if (existsSync(installedPkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(installedPkgPath, 'utf8'))
+      installedVersion = typeof pkg.version === 'string' ? pkg.version : null
+    } catch {}
+  }
+
+  let message: string
+  let detail: string
+  let actionLabel: string
+  if (installedVersion && installedVersion === info.version) {
+    message = `${displayName} is already up to date`
+    detail = `Version ${installedVersion} is installed. Reinstall anyway?`
+    actionLabel = 'Reinstall'
+  } else if (installedVersion) {
+    message = `Update ${displayName}?`
+    detail = `${installedVersion} → ${info.version}`
+    actionLabel = 'Update'
+  } else {
+    message = `Install ${displayName}?`
+    detail = isFirstParty
+      ? `Official Spool connector · v${info.version}\nWill download from npm and start syncing in the background.`
+      : `Community connector · v${info.version}\nThis will run third-party code on your machine.`
+    actionLabel = 'Install'
+  }
+
+  if (!mainWindow) return
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: !isFirstParty && !installedVersion ? 'warning' : 'question',
+    buttons: [actionLabel, 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    title: `${actionLabel} Connector`,
+    message,
+    detail,
+  })
+  if (response !== 0) return
+
+  mainWindow.setProgressBar(0.5)
+  const result = await installConnectorPackage(parsed.packageName)
+  mainWindow.setProgressBar(-1)
+
+  if (!result.ok) {
+    await dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      message: `Failed to install ${displayName}`,
+      detail: result.error,
+    })
+  }
+}
+
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  handleDeepLink(url)
 })
 
 ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
@@ -535,11 +645,13 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('second-instance', () => {
+app.on('second-instance', (_event, argv) => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
   }
+  const url = argv.find(a => a.startsWith('spool-daemon://'))
+  if (url) handleDeepLink(url)
 })
 
 app.on('window-all-closed', () => {

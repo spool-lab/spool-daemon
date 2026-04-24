@@ -41,6 +41,12 @@
         "repo": "spool-daemon"
       }
     ],
+    "protocols": [
+      {
+        "name": "Spool Daemon connector install",
+        "schemes": ["spool-daemon"]
+      }
+    ],
     "asarUnpack": [
       "node_modules/better-sqlite3/**",
       "node_modules/bindings/**",
