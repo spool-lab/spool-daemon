@@ -118,7 +118,7 @@ export default function SettingsPanel({
           </div>
           <div className="flex-1" />
           <div className="px-4 py-2 text-[10px] text-warm-faint dark:text-dark-muted">
-            All data stays local in ~/.spool/
+            All data stays local in ~/Library/Application Support/Spool Daemon/
           </div>
         </div>
 

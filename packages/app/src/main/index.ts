@@ -1,21 +1,23 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, shell } from 'electron'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import {
   setDBPath, getDB, getDBPath, getDBSize,
   ConnectorRegistry, SyncScheduler,
   loadConnectors,
   loadSyncState, saveSyncState,
-  downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry,
+  downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry, checkForUpdates,
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
   searchCaptures, listRecentCaptures, getCaptureCount, getStatus,
 } from '@spool-lab/core'
-import type { SchedulerEvent, ConnectorStatus, RegistryConnector } from '@spool-lab/core'
+import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, UpdateInfo } from '@spool-lab/core'
 import { setupTray } from './tray.js'
 import { setupAutoUpdater, downloadUpdate as downloadUpdateImpl, quitAndInstall as quitAndInstallImpl } from './updater.js'
 import { linkDevConnectors, pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'
-import { initUIPreferences, loadUIPreferences, saveThemeSource, type ThemeSource } from './uiPreferences.js'
+import { initUIPreferences, loadUIPreferences, saveThemeSource, saveThemeEditor, type ThemeSource } from './uiPreferences.js'
+import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 const isDevMode = Boolean(process.env['ELECTRON_RENDERER_URL'])
 
@@ -171,6 +173,39 @@ function getInstalledConnectorPackages(): InstalledPkg[] {
 let execCapabilityImpl: ReturnType<typeof makeExecCapability>
 let prerequisiteChecker: PrerequisiteChecker
 
+const runningInstalls = new Map<string, ChildProcess>()
+function killChildWithEscalation(child: ChildProcess): void {
+  child.kill('SIGTERM')
+  setTimeout(() => { if (!child.killed) child.kill('SIGKILL') }, 5000)
+}
+
+type ResolvedCli =
+  | { ok: true; pkg: ReturnType<ConnectorRegistry['getPackage']> & {}; command: string }
+  | { ok: false; reason: 'package-not-found' | 'not-cli-prereq' | 'no-command-for-platform' | 'requires-manual' }
+
+function resolveCliPrereq(packageId: string, prereqId: string): ResolvedCli {
+  const pkg = connectorRegistry?.getPackage(packageId)
+  if (!pkg) return { ok: false, reason: 'package-not-found' }
+  const p = (pkg.prerequisites ?? []).find((x: any) => x.id === prereqId)
+  if (!p || p.install.kind !== 'cli') return { ok: false, reason: 'not-cli-prereq' }
+  const command = p.install.command[process.platform as 'darwin' | 'linux' | 'win32']
+  if (!command) return { ok: false, reason: 'no-command-for-platform' }
+  if (p.install.requiresManual || /\bsudo\b/.test(command)) return { ok: false, reason: 'requires-manual' }
+  return { ok: true, pkg, command }
+}
+
+function stepsDiffer(a: SetupStep[] | undefined, b: SetupStep[]): boolean {
+  if (!a || a.length !== b.length) return true
+  return a.some((s, i) => s.status !== b[i]?.status)
+}
+
+async function runConnectorUpdateCheck(): Promise<{ updates: Map<string, UpdateInfo>; installed: InstalledPkg[] }> {
+  const installed = getInstalledConnectorPackages()
+  if (installed.length === 0) return { updates: new Map(), installed }
+  const updates = await checkForUpdates(installed.map(p => ({ packageName: p.packageName, currentVersion: p.version })), proxyFetch as any)
+  return { updates, installed }
+}
+
 async function reloadConnectors(): Promise<void> {
   await loadConnectors({
     connectorsDir: join(userDataDir, 'connectors'),
@@ -224,8 +259,12 @@ ipcMain.handle('app:set-theme', (_e, { theme }: { theme: ThemeSource }) => {
   return { ok: true }
 })
 
-ipcMain.handle('app:get-theme-editor-state', () => null)
-ipcMain.handle('app:set-theme-editor-state', () => ({ ok: true }))
+ipcMain.handle('app:get-theme-editor-state', () => uiPreferences.themeEditor)
+ipcMain.handle('app:set-theme-editor-state', (_e, { state }: { state: ThemeEditorStateV1 }) => {
+  uiPreferences.themeEditor = state
+  saveThemeEditor(state)
+  return { ok: true }
+})
 
 ipcMain.handle('app:open-external', (_e, { url }: { url: string }) => {
   shell.openExternal(url)
@@ -279,8 +318,37 @@ ipcMain.handle('connector:check-auth', async (_e, { id }: { id: string }) => {
   }
 })
 
-ipcMain.handle('connector:check-updates', () => ({}))
-ipcMain.handle('connector:update', (_e, _args: { id: string }) => ({ ok: true }))
+ipcMain.handle('connector:check-updates', async () => {
+  try {
+    const { updates, installed } = await runConnectorUpdateCheck()
+    const byConnectorId: Record<string, { current: string; latest: string }> = {}
+    for (const pkg of installed) {
+      const update = updates.get(pkg.packageName)
+      if (update) byConnectorId[pkg.connectorId] = update
+    }
+    return byConnectorId
+  } catch (err) {
+    console.error('[update-check] failed:', err)
+    return {}
+  }
+})
+
+ipcMain.handle('connector:update', async (_e, { id }: { id: string }) => {
+  return withConnectorLock(async () => {
+    const installed = getInstalledConnectorPackages()
+    const pkg = installed.find(p => p.connectorId === id)
+    if (!pkg) return { ok: false, error: `No installed package found for connector "${id}"` }
+    try {
+      const connectorsDir = join(userDataDir, 'connectors')
+      const result = await downloadAndInstall(pkg.packageName, connectorsDir, proxyFetch as any)
+      await reloadConnectors()
+      mainWindow?.webContents.send('connector:event', { type: 'updated', name: result.name, version: result.version })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+})
 
 ipcMain.handle('connector:recheck-prerequisites', async (_e, { packageId }: { packageId: string }) => {
   if (!connectorRegistry || !prerequisiteChecker) return { ok: false }
@@ -292,16 +360,68 @@ ipcMain.handle('connector:recheck-prerequisites', async (_e, { packageId }: { pa
   return { ok: true }
 })
 
-ipcMain.handle('connector:install-cli', (_e, _args: { packageId: string; prereqId: string; installId?: string }) => {
-  return { ok: false, error: 'CLI install not supported in Daemon v0.1 — install manually with `pnpm dlx` or copy the install command.' }
+type CliInstallResult =
+  | { ok: true; installId: string; exitCode: number }
+  | { ok: false; reason: 'package-not-found' | 'not-cli-prereq' | 'no-command-for-platform' | 'requires-manual' }
+  | { ok: false; reason: 'install-failed'; exitCode: number; errorMessage: string }
+
+ipcMain.handle('connector:install-cli', async (_e, { packageId, prereqId, installId: providedInstallId }: { packageId: string; prereqId: string; installId?: string }) => {
+  const resolved = resolveCliPrereq(packageId, prereqId)
+  if (!resolved.ok) return { ok: false, reason: resolved.reason } satisfies CliInstallResult
+
+  const { pkg, command } = resolved
+  const installId = providedInstallId ?? `${packageId}::${prereqId}::${Date.now()}`
+  const isWin = process.platform === 'win32'
+  const shellBin = isWin ? (process.env['ComSpec'] || 'cmd.exe') : (process.env['SHELL'] || '/bin/bash')
+  const args = isWin ? ['/c', command] : ['-lc', command]
+
+  return new Promise<CliInstallResult>((resolveP) => {
+    const child = spawn(shellBin, args, { env: process.env })
+    runningInstalls.set(installId, child)
+    const timer = setTimeout(() => killChildWithEscalation(child), 120_000)
+    let stderrTail = ''
+    child.stdout?.on('data', () => {})
+    child.stderr?.on('data', (d: Buffer) => { stderrTail = (stderrTail + d.toString()).slice(-4096) })
+    child.on('exit', async (code) => {
+      clearTimeout(timer)
+      runningInstalls.delete(installId)
+      const ok = code === 0
+      if (ok) {
+        const before = prerequisiteChecker.getCached(packageId)
+        prerequisiteChecker.invalidate(packageId)
+        const after = await prerequisiteChecker.check(pkg).catch(() => undefined)
+        if (after && stepsDiffer(before, after)) {
+          mainWindow?.webContents.send('connector:status-changed', { packageId })
+        }
+        resolveP({ ok: true, installId, exitCode: code ?? 0 })
+      } else {
+        const errorMessage = stderrTail.trim().split('\n').slice(-3).join('\n')
+        resolveP({ ok: false, reason: 'install-failed', exitCode: code ?? -1, errorMessage })
+      }
+    })
+  })
 })
-ipcMain.handle('connector:install-cli-cancel', () => ({ ok: true }))
-ipcMain.handle('connector:copy-install-command', (_e, _args: { packageId: string; prereqId: string }) => {
-  return { ok: false, error: 'Install commands are listed in connector setup steps.' }
+
+ipcMain.handle('connector:install-cli-cancel', async (_e, { installId }: { installId: string }) => {
+  const child = runningInstalls.get(installId)
+  if (child) { killChildWithEscalation(child); return { ok: true } }
+  return { ok: false, error: 'NOT_FOUND' }
+})
+
+ipcMain.handle('connector:copy-install-command', async (_e, { packageId, prereqId }: { packageId: string; prereqId: string }) => {
+  const resolved = resolveCliPrereq(packageId, prereqId)
+  if (!resolved.ok) return { ok: false, reason: resolved.reason }
+  clipboard.writeText(resolved.command)
+  return { ok: true, command: resolved.command }
 })
 
 ipcMain.handle('connector:fetch-registry', async (): Promise<RegistryConnector[]> => {
-  try { return await fetchRegistry(fetch as any) } catch { return [] }
+  try {
+    return await fetchRegistry({ fetchFn: proxyFetch as any, cacheDir: userDataDir })
+  } catch (err) {
+    console.error('[registry] fetch failed:', err)
+    return []
+  }
 })
 
 ipcMain.handle('connector:install', async (_e, { packageName }: { packageName: string }) => {

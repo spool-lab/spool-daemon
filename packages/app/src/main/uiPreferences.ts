@@ -1,14 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { normalizeThemeEditorState, type ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 export type ThemeSource = 'system' | 'light' | 'dark'
 
 interface UIConfigFile {
   themeSource?: unknown
+  themeEditor?: unknown
 }
 
 export interface UIPreferences {
   themeSource: ThemeSource
+  themeEditor: ThemeEditorStateV1 | null
 }
 
 let _userDataDir: string | null = null
@@ -46,10 +49,16 @@ export function loadUIPreferences(): UIPreferences {
   const config = readConfig()
   return {
     themeSource: normalizeThemeSource(config.themeSource),
+    themeEditor: normalizeThemeEditorState(config.themeEditor),
   }
 }
 
 export function saveThemeSource(themeSource: ThemeSource): void {
   const config = readConfig()
   writeConfig({ ...config, themeSource })
+}
+
+export function saveThemeEditor(themeEditor: ThemeEditorStateV1): void {
+  const config = readConfig()
+  writeConfig({ ...config, themeEditor })
 }
