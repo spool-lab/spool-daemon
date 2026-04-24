@@ -1,0 +1,12 @@
+node_modules
+dist
+out
+dist-electron
+.turbo
+.DS_Store
+*.log
+coverage
+test-results
+playwright-report
+.vscode
+.idea
