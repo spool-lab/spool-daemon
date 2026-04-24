@@ -8,6 +8,8 @@ Sister product of [Spool](https://github.com/spool-lab/spool). Spool focuses
 on agent-session search; Spool Daemon focuses on external-source capture
 and search. Both are made by spool-lab.
 
+![Spool Daemon home screen](docs/assets/spool-daemon-home.png)
+
 > **Status:** v0.1, local development. Not yet published to a public release
 > channel.
 
