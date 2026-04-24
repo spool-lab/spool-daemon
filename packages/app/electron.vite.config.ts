@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import type { Plugin } from 'vite'
 
 const coreAlias = {
-  '@spool-lab/core': resolve(__dirname, '../core/dist/index.js'),
+  '@spool-lab/daemon-core': resolve(__dirname, '../core/dist/index.js'),
 }
 
 // better-sqlite3 uses 'bindings' at runtime to locate the .node native addon.
@@ -25,7 +25,7 @@ function nativeExternalPlugin(): Plugin {
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin({ exclude: ['@spool-lab/core'] }), nativeExternalPlugin()],
+    plugins: [externalizeDepsPlugin({ exclude: ['@spool-lab/daemon-core'] }), nativeExternalPlugin()],
     build: {
       rollupOptions: {
         input: {
@@ -36,7 +36,7 @@ export default defineConfig({
     resolve: { alias: coreAlias },
   },
   preload: {
-    plugins: [externalizeDepsPlugin({ exclude: ['@spool-lab/core'] })],
+    plugins: [externalizeDepsPlugin({ exclude: ['@spool-lab/daemon-core'] })],
     build: {
       rollupOptions: {
         input: { index: resolve(__dirname, 'src/preload/index.ts') },

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AuthStatus, Capture, CaptureResult, ConnectorStatus, RegistryConnector, SchedulerStatus, StatusInfo } from '@spool-lab/core'
+import type { AuthStatus, Capture, CaptureResult, ConnectorStatus, RegistryConnector, SchedulerStatus, StatusInfo } from '@spool-lab/daemon-core'
 import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 // Daemon-only types kept for compat with copied SettingsPanel signature.

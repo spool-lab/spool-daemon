@@ -1,7 +1,7 @@
 {
-  "name": "@spool-lab/core",
+  "name": "@spool-lab/daemon-core",
   "version": "0.3.7",
-  "private": false,
+  "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

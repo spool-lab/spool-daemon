@@ -1,5 +1,5 @@
 {
-  "name": "@spool-daemon/cli",
+  "name": "@spool-lab/daemon-cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -22,7 +22,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@spool-lab/core": "workspace:^",
+    "@spool-lab/daemon-core": "workspace:^",
     "commander": "^13.1.0",
     "undici": "^6.23.0"
   },

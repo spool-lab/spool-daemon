@@ -1,4 +1,4 @@
-# @spool-daemon/cli
+# @spool-lab/daemon-cli
 
 Command-line interface for [Spool Daemon](https://github.com/spool-lab/spool-daemon) — manage connector plugins from the terminal.
 
@@ -81,6 +81,6 @@ pnpm rebuild:native:electron   # for the Daemon app
 ## Development
 
 ```bash
-pnpm --filter @spool-daemon/cli build       # tsc → dist/
+pnpm --filter @spool-lab/daemon-cli build       # tsc → dist/
 node packages/cli/bin/spool-daemon.js --help
 ```

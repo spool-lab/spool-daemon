@@ -1,4 +1,4 @@
-# @spool-lab/core
+# @spool-lab/daemon-core
 
 The engine behind [Spool Daemon](https://github.com/spool-lab/spool-daemon).
 
@@ -16,12 +16,12 @@ This package owns:
   - `npm-install` — fetch + extract npm tarballs into the connector dir
   - `registry-fetch` — first-party + community connector discovery via the registry JSON
 
-The package is consumed by both the Daemon Electron app (`@spool-daemon/app`)
-and the CLI (`@spool-daemon/cli`).
+The package is consumed by both the Daemon Electron app (`@spool-lab/daemon-app`)
+and the CLI (`@spool-lab/daemon-cli`).
 
 > History: this code originally lived in the Spool app. It was extracted into
 > Spool Daemon when Spool decided to focus on agent sessions only. The package
-> name (`@spool-lab/core`) is preserved so the SDK and community connectors
+> name (`@spool-lab/daemon-core`) is preserved so the SDK and community connectors
 > don't need to change their imports.
 
 ## Usage
@@ -31,7 +31,7 @@ import {
   setDBPath, getDB,
   ConnectorRegistry, SyncScheduler, loadConnectors,
   searchCaptures, listRecentCaptures,
-} from '@spool-lab/core'
+} from '@spool-lab/daemon-core'
 
 setDBPath('/Users/me/.spool-daemon/spool-daemon.db')
 const db = getDB()

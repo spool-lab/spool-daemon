@@ -12,8 +12,8 @@ import {
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
   searchCaptures, listRecentCaptures, getCaptureCount, getStatus,
-} from '@spool-lab/core'
-import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, UpdateInfo } from '@spool-lab/core'
+} from '@spool-lab/daemon-core'
+import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, UpdateInfo } from '@spool-lab/daemon-core'
 import { setupTray } from './tray.js'
 import { setupAutoUpdater, downloadUpdate as downloadUpdateImpl, quitAndInstall as quitAndInstallImpl } from './updater.js'
 import { pruneBrokenConnectorLinks, installFromWorkspace } from './dev-connectors.js'

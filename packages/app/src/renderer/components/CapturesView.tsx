@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { CaptureResult, ConnectorStatus, RegistryConnector } from '@spool-lab/core'
+import type { CaptureResult, ConnectorStatus, RegistryConnector } from '@spool-lab/daemon-core'
 import SearchBar from './SearchBar.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
 

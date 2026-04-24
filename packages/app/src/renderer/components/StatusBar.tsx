@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { StatusInfo } from '@spool-lab/core'
+import type { StatusInfo } from '@spool-lab/daemon-core'
 
 interface Props {
   syncStatus: { phase: string; count: number; total: number } | null

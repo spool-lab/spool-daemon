@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CaptureResult } from '@spool-lab/core'
+import type { CaptureResult } from '@spool-lab/daemon-core'
 import { PlatformBadge } from './Badges.js'
 import { SEARCH_SORT_OPTIONS, type SearchSortOrder, DEFAULT_SEARCH_SORT_ORDER } from '../../shared/searchSort.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'

@@ -7,8 +7,8 @@ import {
   TrustStore,
   PrerequisiteChecker,
   loadConnectors,
-} from '@spool-lab/core'
-import type { PrerequisitesCapability } from '@spool-lab/core'
+} from '@spool-lab/daemon-core'
+import type { PrerequisitesCapability } from '@spool-lab/daemon-core'
 import type Database from 'better-sqlite3'
 
 function getProxyUrl(): string | undefined {
@@ -69,7 +69,7 @@ export async function bootstrap(opts?: { readonly?: boolean }): Promise<Bootstra
   const trustStore = new TrustStore(spoolDir)
 
   const { makeFetchCapability, makeChromeCookiesCapability, makeSqliteCapability, makeExecCapability, makeLogCapabilityFor } =
-    await import('@spool-lab/core')
+    await import('@spool-lab/daemon-core')
 
   const execImpl = makeExecCapability()
   const prereqChecker = new PrerequisiteChecker(execImpl)

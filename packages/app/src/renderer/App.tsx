@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { CaptureResult } from '@spool-lab/core'
+import type { CaptureResult } from '@spool-lab/daemon-core'
 import { CapturesView } from './components/CapturesView.js'
 import CaptureResults from './components/CaptureResults.js'
 import StatusBar from './components/StatusBar.js'

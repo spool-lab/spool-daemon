@@ -10,8 +10,8 @@ import {
   SyncEngine,
   TrustStore,
   deleteConnectorItems,
-} from '@spool-lab/core'
-import type { SetupStep } from '@spool-lab/core'
+} from '@spool-lab/daemon-core'
+import type { SetupStep } from '@spool-lab/daemon-core'
 import * as readline from 'node:readline'
 import { bootstrap, proxyFetch } from './connector-shared.js'
 

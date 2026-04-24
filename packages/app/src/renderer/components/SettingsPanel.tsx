@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
-import type { ConnectorStatus, RegistryConnector } from '@spool-lab/core'
+import type { ConnectorStatus, RegistryConnector } from '@spool-lab/daemon-core'
 import type { ThemeEditorStateV1 } from '../theme/editorTypes.js'
 import ThemeEditorSection from './ThemeEditorSection.js'
 import { commonLabel } from '../lib/common-label.js'

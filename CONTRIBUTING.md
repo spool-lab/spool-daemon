@@ -46,7 +46,7 @@ pnpm release
 packages/
   app/             Electron app (React + Vite + Tailwind)
   cli/             `spool-daemon` CLI for connector management
-  core/            Sync engine, scheduler, DB, capture queries (@spool-lab/core)
+  core/            Sync engine, scheduler, DB, capture queries (@spool-lab/daemon-core)
   connector-sdk/   Public plugin contract (@spool-lab/connector-sdk)
   connectors/      Six built-in connectors (github, hackernews-hot, reddit,
                    twitter-bookmarks, typeless, xiaohongshu)
@@ -81,7 +81,7 @@ There is no e2e suite yet.
 See [docs/connector-developer-guide.md](./docs/connector-developer-guide.md).
 The contract lives in [`@spool-lab/connector-sdk`](./packages/connector-sdk/);
 the runtime implementations live in
-[`@spool-lab/core`](./packages/core/src/connectors/).
+[`@spool-lab/daemon-core`](./packages/core/src/connectors/).
 
 To list your connector in the public registry, see the "Discovery" section
 of [docs/connector-sync-architecture.md](./docs/connector-sync-architecture.md).
