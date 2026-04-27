@@ -30,11 +30,24 @@ fi
 OLD_VERSION=$(jq -r .version package.json)
 dim "Current version: $OLD_VERSION"
 
-IFS='.' read -r major minor patch <<< "$OLD_VERSION"
-patch=$((patch + 1))
-NEW_VERSION="$major.$minor.$patch"
+if [[ $# -gt 0 ]]; then
+  NEW_VERSION="$1"
+  if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    red "Explicit version must look like X.Y.Z (got: $NEW_VERSION)"
+    exit 1
+  fi
+else
+  IFS='.' read -r major minor patch <<< "$OLD_VERSION"
+  patch=$((patch + 1))
+  NEW_VERSION="$major.$minor.$patch"
+fi
 TAG="v$NEW_VERSION"
-green "Bumping to $NEW_VERSION"
+
+if [[ "$NEW_VERSION" == "$OLD_VERSION" ]]; then
+  green "Releasing $NEW_VERSION (no bump — package.json already at this version)"
+else
+  green "Bumping to $NEW_VERSION"
+fi
 
 # Note: packages/connector-sdk is intentionally excluded. It publishes to npm
 # as @spool-lab/connector-sdk with its own version cadence; locking it to the
@@ -46,7 +59,11 @@ for f in package.json packages/app/package.json packages/core/package.json packa
 done
 
 git add -A
-git commit -m "release: v$NEW_VERSION"
+if ! git diff --cached --quiet; then
+  git commit -m "release: v$NEW_VERSION"
+else
+  dim "No version files changed; tagging current HEAD."
+fi
 git tag -a "$TAG" -m "v$NEW_VERSION"
 git push origin main
 git push origin "$TAG"
