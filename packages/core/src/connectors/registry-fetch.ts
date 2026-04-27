@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const DEFAULT_REGISTRY_URL =
-  'https://raw.githubusercontent.com/spool-lab/spool/main/packages/landing/public/registry.json'
+  'https://raw.githubusercontent.com/spool-lab/spool-daemon/main/registry/registry.json'
 const CACHE_FILE = 'registry-cache.json'
 const TIMEOUT_MS = 3_000
 
