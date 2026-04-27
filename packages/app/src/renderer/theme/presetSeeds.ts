@@ -2,7 +2,7 @@ import type { ThemeSideConfig } from './editorTypes.js'
 import { defaultDarkSide, defaultLightSide } from './editorTypes.js'
 
 /** Non-custom entries in the preset dropdown */
-export type NamedThemePreset = 'spool' | 'solarized' | 'everforest'
+export type NamedThemePreset = 'default' | 'solarized' | 'everforest'
 
 /** Reference: Solarized light — base3 / base00 / yellow, Inter + JetBrains Mono, high contrast. */
 const SOLARIZED_LIGHT: Pick<
@@ -64,9 +64,9 @@ const EVERFOREST_LIGHT: Pick<
 }
 
 export function lightPresetSeed(id: NamedThemePreset, base: ThemeSideConfig): ThemeSideConfig {
-  if (id === 'spool') {
+  if (id === 'default') {
     const d = defaultLightSide()
-    return { ...base, preset: 'spool', accent: d.accent, background: d.background, foreground: d.foreground }
+    return { ...base, preset: 'default', accent: d.accent, background: d.background, foreground: d.foreground }
   }
   if (id === 'solarized') {
     return { ...base, preset: 'solarized', ...SOLARIZED_LIGHT }
@@ -75,9 +75,9 @@ export function lightPresetSeed(id: NamedThemePreset, base: ThemeSideConfig): Th
 }
 
 export function darkPresetSeed(id: NamedThemePreset, base: ThemeSideConfig): ThemeSideConfig {
-  if (id === 'spool') {
+  if (id === 'default') {
     const d = defaultDarkSide()
-    return { ...base, preset: 'spool', accent: d.accent, background: d.background, foreground: d.foreground }
+    return { ...base, preset: 'default', accent: d.accent, background: d.background, foreground: d.foreground }
   }
   if (id === 'solarized') {
     return { ...base, preset: 'solarized', ...SOLARIZED_DARK }

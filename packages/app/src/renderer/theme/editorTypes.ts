@@ -24,7 +24,7 @@ export interface ThemeEditorStateV1 {
 }
 
 /** Same palette names on light and dark sides (each side applies its own hex set). */
-export const THEME_PRESETS = ['spool', 'solarized', 'everforest', 'custom'] as const
+export const THEME_PRESETS = ['default', 'solarized', 'everforest', 'custom'] as const
 export type ThemePresetId = (typeof THEME_PRESETS)[number]
 
 /** @deprecated Use THEME_PRESETS — kept for imports that expect separate lists */
@@ -74,7 +74,7 @@ export function normalizeThemeEditorState(raw: unknown): ThemeEditorStateV1 | nu
 
 export function defaultLightSide(): ThemeSideConfig {
   return {
-    preset: 'spool',
+    preset: 'default',
     accent: '#C85A00',
     background: '#FAFAF8',
     foreground: '#1C1C18',
@@ -87,7 +87,7 @@ export function defaultLightSide(): ThemeSideConfig {
 
 export function defaultDarkSide(): ThemeSideConfig {
   return {
-    preset: 'spool',
+    preset: 'default',
     accent: '#F07020',
     background: '#141410',
     foreground: '#F2F2EC',

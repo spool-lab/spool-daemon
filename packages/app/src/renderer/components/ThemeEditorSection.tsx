@@ -101,11 +101,11 @@ function SideBlock(props: {
       return
     }
     if (mode === 'light') {
-      if (value === 'spool') onSlotChange(lightPresetSeed('spool', slot))
+      if (value === 'default') onSlotChange(lightPresetSeed('default', slot))
       else if (value === 'solarized') onSlotChange(lightPresetSeed('solarized', slot))
       else if (value === 'everforest') onSlotChange(lightPresetSeed('everforest', slot))
     } else {
-      if (value === 'spool') onSlotChange(darkPresetSeed('spool', slot))
+      if (value === 'default') onSlotChange(darkPresetSeed('default', slot))
       else if (value === 'solarized') onSlotChange(darkPresetSeed('solarized', slot))
       else if (value === 'everforest') onSlotChange(darkPresetSeed('everforest', slot))
     }
@@ -161,7 +161,7 @@ function SideBlock(props: {
             aria-label={`${title} preset`}
           >
             <>
-              <option value="spool">Spool</option>
+              <option value="default">Default</option>
               <option value="solarized">Solarized</option>
               <option value="everforest">Everforest</option>
               <option value="custom">Custom</option>
