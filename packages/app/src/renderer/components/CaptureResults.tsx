@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import type { CaptureResult } from '@spool-lab/daemon-core'
 import { PlatformBadge } from './Badges.js'
 import { SEARCH_SORT_OPTIONS, type SearchSortOrder, DEFAULT_SEARCH_SORT_ORDER } from '../../shared/searchSort.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
 import { formatRelativeDate } from '../../shared/formatDate.js'
+import CaptureDrawer from './CaptureDrawer.js'
 
 type Props = {
   results: CaptureResult[]
@@ -14,6 +15,7 @@ type Props = {
 export default function CaptureResults({ results, query, defaultSortOrder = DEFAULT_SEARCH_SORT_ORDER }: Props) {
   const [activeFilter, setActiveFilter] = useState('all')
   const [sortOrder, setSortOrder] = useState<SearchSortOrder>(defaultSortOrder)
+  const [openUuid, setOpenUuid] = useState<string | null>(null)
 
   useEffect(() => { setSortOrder(defaultSortOrder) }, [defaultSortOrder])
 
@@ -74,22 +76,34 @@ export default function CaptureResults({ results, query, defaultSortOrder = DEFA
 
       <div className="flex-1 overflow-y-auto">
         <div className="divide-y divide-warm-border dark:divide-dark-border">
-          {sorted.map(r => <CaptureRow key={r.captureUuid} result={r} />)}
+          {sorted.map(r => <CaptureRow key={r.captureUuid} result={r} onOpen={setOpenUuid} />)}
         </div>
       </div>
+
+      <CaptureDrawer uuid={openUuid} onClose={() => setOpenUuid(null)} />
     </div>
   )
 }
 
-function CaptureRow({ result }: { result: CaptureResult }) {
+function CaptureRow({ result, onOpen }: { result: CaptureResult; onOpen: (uuid: string) => void }) {
   const snippet = (result.snippet ?? '').replace(/<mark>/g, '<strong>').replace(/<\/mark>/g, '</strong>')
   const date = formatRelativeDate(result.capturedAt)
   const color = getSessionSourceColor(result.platform)
 
+  const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault()
+    // Cmd/Ctrl-click → open original directly (escape hatch / muscle memory)
+    if (e.metaKey || e.ctrlKey) {
+      window.spool.connectors.openExternal(result.url)
+      return
+    }
+    onOpen(result.captureUuid)
+  }
+
   return (
     <a
       href={result.url}
-      onClick={(e) => { e.preventDefault(); window.spool.connectors.openExternal(result.url) }}
+      onClick={handleClick}
       className="block px-4 py-3 hover:bg-warm-surface dark:hover:bg-dark-surface transition-colors cursor-pointer"
     >
       <div className="flex items-center gap-2 mb-1.5">

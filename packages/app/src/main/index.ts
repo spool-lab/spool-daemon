@@ -11,7 +11,7 @@ import {
   downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry, checkForUpdates, resolveNpmPackage,
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
-  searchCaptures, listRecentCaptures, getCaptureCount, getStatus,
+  searchCaptures, listRecentCaptures, getCaptureCount, getCaptureByUuid, getStatus,
 } from '@spool-lab/daemon-core'
 import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, UpdateInfo } from '@spool-lab/daemon-core'
 import { setupTray } from './tray.js'
@@ -269,6 +269,10 @@ ipcMain.handle('captures:search', (_e, { query, limit = 50 }: { query: string; l
 
 ipcMain.handle('captures:list-recent', (_e, { limit = 100 }: { limit?: number } = {}) => {
   return listRecentCaptures(getDB(), limit)
+})
+
+ipcMain.handle('captures:get', (_e, { uuid }: { uuid: string }) => {
+  return getCaptureByUuid(getDB(), uuid)
 })
 
 ipcMain.handle('app:get-status', () => ({

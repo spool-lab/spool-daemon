@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AuthStatus, Capture, CaptureResult, ConnectorStatus, RegistryConnector, SchedulerStatus, StatusInfo } from '@spool-lab/daemon-core'
+import type { AuthStatus, Capture, CaptureDetail, CaptureResult, ConnectorStatus, RegistryConnector, SchedulerStatus, StatusInfo } from '@spool-lab/daemon-core'
 import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 // Daemon-only types kept for compat with copied SettingsPanel signature.
@@ -27,6 +27,9 @@ const api = {
 
   listRecent: (limit?: number): Promise<Capture[]> =>
     ipcRenderer.invoke('captures:list-recent', { limit }),
+
+  getCapture: (uuid: string): Promise<CaptureDetail | null> =>
+    ipcRenderer.invoke('captures:get', { uuid }),
 
   copyFragment: (text: string): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('app:copy-text', { text }),

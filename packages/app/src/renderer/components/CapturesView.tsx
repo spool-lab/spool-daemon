@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import type { CaptureResult, ConnectorStatus, RegistryConnector } from '@spool-lab/daemon-core'
 import SearchBar from './SearchBar.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
+import CaptureDrawer from './CaptureDrawer.js'
 
 interface Props {
   query: string
@@ -18,6 +19,7 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([])
   const [connectorCounts, setConnectorCounts] = useState<Record<string, number>>({})
   const [registry, setRegistry] = useState<RegistryConnector[]>([])
+  const [openUuid, setOpenUuid] = useState<string | null>(null)
 
   useEffect(() => {
     const refresh = async () => {
@@ -150,7 +152,7 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
           >
             <div className={`transition-opacity duration-180 ${isSearching ? 'opacity-95' : 'opacity-100'}`}>
               {previewState === 'results' && suggestions.slice(0, 3).map(r =>
-                <CaptureSuggestionRow key={r.captureUuid} result={r} />
+                <CaptureSuggestionRow key={r.captureUuid} result={r} onOpen={setOpenUuid} />
               )}
               {previewState === 'loading' && (
                 <div className="px-4 py-3 flex items-center gap-3 text-sm text-warm-muted dark:text-dark-muted">
@@ -207,6 +209,8 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
           {installError}
         </p>
       )}
+
+      <CaptureDrawer uuid={openUuid} onClose={() => setOpenUuid(null)} />
     </div>
   )
 }
@@ -265,14 +269,21 @@ function SuggestionDot({ color }: { color: string }) {
   )
 }
 
-function CaptureSuggestionRow({ result }: { result: CaptureResult }) {
+function CaptureSuggestionRow({ result, onOpen }: { result: CaptureResult; onOpen: (uuid: string) => void }) {
   const snippet = (result.snippet ?? '').replace(/<mark>/g, '<strong>').replace(/<\/mark>/g, '</strong>')
   const origin = result.author
     ? `${result.platform} · You saved this · ${result.author}`
     : `${result.platform} · You saved this`
+  const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
+    if (e.metaKey || e.ctrlKey) {
+      window.spool.connectors.openExternal(result.url)
+      return
+    }
+    onOpen(result.captureUuid)
+  }
   return (
     <button
-      onClick={() => window.spool.connectors.openExternal(result.url)}
+      onClick={handleClick}
       className="w-full text-left px-4 py-2.5 flex items-start gap-3
                  hover:bg-warm-surface dark:hover:bg-dark-surface
                  transition-[background-color,color] duration-150"
