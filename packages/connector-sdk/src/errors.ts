@@ -51,17 +51,17 @@ export const SYNC_ERROR_HINTS: Record<SyncErrorCode, string> = {
   [SyncErrorCode.AUTH_UNKNOWN]:
     'Authentication failed for an unknown reason. Check that you are logged in via Chrome and retry.',
   [SyncErrorCode.API_RATE_LIMITED]:
-    'The platform rate-limited requests. Spool will retry automatically after a cooldown.',
+    'The platform rate-limited requests. Spool Daemon will retry automatically after a cooldown.',
   [SyncErrorCode.API_SERVER_ERROR]:
-    'The platform returned a server error. This is usually temporary — Spool will retry later.',
+    'The platform returned a server error. This is usually temporary — Spool Daemon will retry later.',
   [SyncErrorCode.NETWORK_OFFLINE]:
-    'No internet connection. Spool will sync when connectivity is restored.',
+    'No internet connection. Spool Daemon will sync when connectivity is restored.',
   [SyncErrorCode.NETWORK_TIMEOUT]:
-    'The request timed out. Check your internet connection. Spool will retry later.',
+    'The request timed out. Check your internet connection. Spool Daemon will retry later.',
   [SyncErrorCode.API_PARSE_ERROR]:
-    'The platform returned an unexpected response format. This may indicate an API change — check for Spool updates.',
+    'The platform returned an unexpected response format. This may indicate an API change — check for Spool Daemon updates.',
   [SyncErrorCode.API_UNEXPECTED_STATUS]:
-    'The platform returned an unexpected HTTP status. This may be temporary — Spool will retry later.',
+    'The platform returned an unexpected HTTP status. This may be temporary — Spool Daemon will retry later.',
   [SyncErrorCode.SYNC_MAX_PAGES]:
     'Sync stopped after reaching the page limit. Remaining data will be fetched in the next cycle.',
   [SyncErrorCode.SYNC_TIMEOUT]:

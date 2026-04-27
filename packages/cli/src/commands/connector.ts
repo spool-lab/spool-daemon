@@ -157,7 +157,7 @@ const installSubcommand = new Command('install')
       const connectorIds = readConnectorIds(result.installPath)
       if (connectorIds.length > 0) {
         const syncCmds = connectorIds.map(id => `spool connector sync ${id}`).join('\n  ')
-        console.log(`Run:\n  ${syncCmds}\nor restart the Spool app to activate.`)
+        console.log(`Run:\n  ${syncCmds}\nor restart the Spool Daemon app to activate.`)
       }
     } catch (err) {
       console.error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -171,10 +171,10 @@ const uninstallSubcommand = new Command('uninstall')
   .description('Uninstall a connector plugin')
   .argument('<id>', 'Connector ID')
   .option('-y, --yes', 'Skip confirmation prompt')
-  .option('-f, --force', 'Proceed even if the Spool app is running')
+  .option('-f, --force', 'Proceed even if the Spool Daemon app is running')
   .action(async (connectorId: string, opts: { yes?: boolean; force?: boolean }) => {
     if (!opts.force && isSpoolAppRunning()) {
-      console.error('The Spool app is currently running.')
+      console.error('The Spool Daemon app is currently running.')
       console.error('Please quit the app first, or use --force to proceed anyway.')
       process.exit(1)
     }
@@ -220,7 +220,7 @@ const uninstallSubcommand = new Command('uninstall')
 
       console.log(`Uninstalled ${pkg.packageName}`)
       if (opts.force) {
-        console.log('Restart the Spool app to apply.')
+        console.log('Restart the Spool Daemon app to apply.')
       }
     } catch (err) {
       console.error(`Failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -258,7 +258,7 @@ const syncSubcommand = new Command('sync')
     }
 
     if (isSpoolAppRunning()) {
-      console.warn('Warning: The Spool app is running. Concurrent syncs may cause conflicts.')
+      console.warn('Warning: The Spool Daemon app is running. Concurrent syncs may cause conflicts.')
     }
 
     const connector = registry.get(connectorId)
@@ -379,7 +379,7 @@ const updateSubcommand = new Command('update')
     }
 
     if (isSpoolAppRunning()) {
-      console.error('The Spool app is currently running. Please quit the app first before applying updates.')
+      console.error('The Spool Daemon app is currently running. Please quit the app first before applying updates.')
       process.exit(1)
     }
 
@@ -392,7 +392,7 @@ const updateSubcommand = new Command('update')
         console.log(` FAILED: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
-    console.log('Restart the Spool app to apply.')
+    console.log('Restart the Spool Daemon app to apply.')
   })
 
 // ── main command ───────────────────────────────────────────────────────────
@@ -477,11 +477,14 @@ function isSpoolAppRunning(): boolean {
   try {
     const { execFileSync } = require('node:child_process') as typeof import('node:child_process')
     if (process.platform === 'win32') {
-      const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq Spool.exe', '/NH'], { encoding: 'utf8', stdio: 'pipe' })
-      return out.includes('Spool.exe')
+      const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq Spool Daemon.exe', '/NH'], { encoding: 'utf8', stdio: 'pipe' })
+      return out.includes('Spool Daemon.exe')
     }
-    // macOS and Linux
-    execFileSync('pgrep', ['-xi', 'spool'], { stdio: 'pipe' })
+    // macOS and Linux: match against full command line. The macOS process
+    // name from electron-builder is "Spool Daemon" (with a space) which
+    // confuses pgrep -x; -f matches the full argv where the .app path
+    // (macOS) or AppImage mount path (Linux) reliably contains the name.
+    execFileSync('pgrep', ['-f', 'Spool Daemon'], { stdio: 'pipe' })
     return true
   } catch {
     return false

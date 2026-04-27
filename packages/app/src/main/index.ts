@@ -537,7 +537,7 @@ async function handleDeepLink(url: string): Promise<void> {
     if (mainWindow) await dialog.showMessageBox(mainWindow, {
       type: 'error',
       message: 'Not a connector',
-      detail: `"${parsed.packageName}" is not a Spool connector.`,
+      detail: `"${parsed.packageName}" is not a Spool Daemon connector.`,
     })
     return
   }
@@ -567,7 +567,7 @@ async function handleDeepLink(url: string): Promise<void> {
   } else {
     message = `Install ${displayName}?`
     detail = isFirstParty
-      ? `Official Spool connector · v${info.version}\nWill download from npm and start syncing in the background.`
+      ? `Official Spool Daemon connector · v${info.version}\nWill download from npm and start syncing in the background.`
       : `Community connector · v${info.version}\nThis will run third-party code on your machine.`
     actionLabel = 'Install'
   }
