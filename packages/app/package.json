@@ -44,7 +44,9 @@
     "protocols": [
       {
         "name": "Spool Daemon connector install",
-        "schemes": ["spool-daemon"]
+        "schemes": [
+          "spool-daemon"
+        ]
       }
     ],
     "asarUnpack": [
@@ -58,11 +60,15 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         }
       ]
     },
@@ -79,8 +85,16 @@
       "title": "Spool Daemon",
       "iconSize": 80,
       "contents": [
-        { "x": 130, "y": 220 },
-        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
       ]
     }
   },
