@@ -31,6 +31,14 @@ export interface Capture {
   capturedAt: string
 }
 
+/** Full capture detail including body text + raw metadata, for `show`-style commands. */
+export interface CaptureDetail extends Capture {
+  contentText: string
+  metadata: string
+  indexedAt: string
+  connectorIds: string[]
+}
+
 export interface StatusInfo {
   dbPath: string
   totalCaptures: number

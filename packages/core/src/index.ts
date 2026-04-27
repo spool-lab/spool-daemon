@@ -12,6 +12,7 @@ export {
   insertCapture,
   listRecentCaptures,
   searchCaptures,
+  getCaptureByUuid,
   getCaptureCount,
   getStatus,
 } from './db/queries.js'

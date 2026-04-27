@@ -69,9 +69,31 @@ pnpm release   # bumps patch, builds DMG/ZIP, tags locally (does NOT push)
 
 ## CLI
 
+`@spool-lab/daemon-cli` is a small companion CLI for managing connectors
+without opening the app. Build from source and run via the package bin:
+
 ```bash
-node packages/cli/bin/spool-daemon.js connector list
+pnpm -F @spool-lab/daemon-cli build
+node packages/cli/bin/spool-daemon.js --help
 ```
+
+| Command | Description |
+| --- | --- |
+| `search <query>` | Full-text search across captures (`-n`, `-p`, `--since`, `--json`) |
+| `captures` | List recent captures (`-n`, `-p`, `--json`) |
+| `show <uuid>` | Print one capture in full |
+| `list [--json]` | List installed connectors |
+| `status [id]` | Daemon status (omit `id`) or one connector's detailed status |
+| `install <package> [-y]` | Install a connector plugin from npm |
+| `uninstall <id> [-y] [-f]` | Uninstall a connector plugin (`-f` to proceed while the app is running) |
+| `sync [id] [--reset] [--delay <ms>]` | Run a connector until fully synced (omit `id` to list available) |
+| `update [id] [--apply]` | Check for connector updates on npm; `--apply` installs them |
+
+Each subcommand has its own `--help`. The CLI shares the SQLite DB with the
+app (`~/.spool-daemon/spool-daemon.db`), so reads (`search`, `captures`,
+`show`, `status`, `list`) work while the app is running. Write commands
+(`install`, `uninstall`, `sync`, `update`) generally expect the app to be
+quit; `uninstall -f` is the explicit override.
 
 ## Connector SDK
 

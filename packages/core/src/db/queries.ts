@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { CaptureResult, SearchMatchType, Capture, StatusInfo } from '../types.js'
+import type { CaptureResult, SearchMatchType, Capture, CaptureDetail, StatusInfo } from '../types.js'
 import type { CapturedItem } from '../connectors/types.js'
 import { getDBPath, getDBSize } from './db.js'
 import { buildSearchPlan, selectFtsTableKind } from './search-query.js'
@@ -182,6 +182,48 @@ function mergeCaptureGroups(groups: CaptureResult[][], limit: number): CaptureRe
   }
 
   return merged
+}
+
+export function getCaptureByUuid(db: Database.Database, captureUuid: string): CaptureDetail | null {
+  const row = db.prepare(`
+    SELECT
+      id            AS captureId,
+      capture_uuid  AS captureUuid,
+      url,
+      title,
+      content_text  AS contentText,
+      author,
+      platform,
+      content_type  AS contentType,
+      thumbnail_url AS thumbnailUrl,
+      metadata,
+      captured_at   AS capturedAt,
+      indexed_at    AS indexedAt
+    FROM captures
+    WHERE capture_uuid = ?
+  `).get(captureUuid) as Record<string, unknown> | undefined
+
+  if (!row) return null
+
+  const connectorRows = db.prepare(
+    'SELECT connector_id AS connectorId FROM capture_connectors WHERE capture_id = ?',
+  ).all(row['captureId']) as Array<{ connectorId: string }>
+
+  return {
+    captureId: row['captureId'] as number,
+    captureUuid: row['captureUuid'] as string,
+    url: row['url'] as string,
+    title: (row['title'] as string) || '(no title)',
+    contentText: (row['contentText'] as string) ?? '',
+    author: (row['author'] as string | null) ?? null,
+    platform: row['platform'] as string,
+    contentType: row['contentType'] as string,
+    thumbnailUrl: (row['thumbnailUrl'] as string | null) ?? null,
+    metadata: (row['metadata'] as string) ?? '{}',
+    capturedAt: row['capturedAt'] as string,
+    indexedAt: row['indexedAt'] as string,
+    connectorIds: connectorRows.map(r => r.connectorId),
+  }
 }
 
 export function getCaptureCount(db: Database.Database, platform?: string): number {

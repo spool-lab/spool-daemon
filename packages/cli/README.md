@@ -9,57 +9,103 @@ Command-line interface for [Spool Daemon](https://github.com/spool-lab/spool-dae
 
 The `spool-daemon` CLI exposes the connector subsystem outside the Electron app.
 It talks to the same local SQLite database that the Daemon app uses
-(`~/.spool-daemon/spool-daemon.db`), so anything you do via the CLI shows up
-immediately in the running app and vice-versa.
-
-The current command set is intentionally narrow — just connector management.
-Search and capture browsing live in the Daemon app.
+(`~/Library/Application Support/Spool Daemon/spool-daemon.db`), so anything you
+do via the CLI shows up immediately in the running app and vice-versa.
 
 ## Commands
 
-### `spool-daemon connector list`
+### `spool-daemon search <query>`
+
+Full-text search across captured content (FTS5 with trigram fallback for
+short queries). Mirrors what the app's search box does.
+
+```bash
+spool-daemon search "rust async"
+spool-daemon search "rust" --limit 25
+spool-daemon search "kubernetes" --platform reddit --since 2026-01-01
+spool-daemon search "neovim" --json
+```
+
+### `spool-daemon captures`
+
+List recent captures across all connectors (newest first).
+
+```bash
+spool-daemon captures
+spool-daemon captures -n 50
+spool-daemon captures -p twitter --json
+```
+
+### `spool-daemon show <uuid>`
+
+Print a single capture in full (title, metadata, body text). The UUID
+comes from the `uuid:` line in `search` / `captures` output.
+
+```bash
+spool-daemon show 750b2f3a-700b-4eee-a71c-de6d8d892bae
+spool-daemon show <uuid> --json
+```
+
+### `spool-daemon list`
 
 List installed connectors, their version, sync state, and capture counts.
 
 ```bash
-spool-daemon connector list
-spool-daemon connector list --json
+spool-daemon list
+spool-daemon list --json
 ```
 
-### `spool-daemon connector install <package>`
+### `spool-daemon status [id]`
+
+With no argument: daemon-level status (DB path/size, total captures,
+connector count, per-connector summary). With a connector id: detailed
+status of that connector — last sync, error counters, auth check.
+
+```bash
+spool-daemon status
+spool-daemon status hackernews-hot
+```
+
+### `spool-daemon install <package> [-y]`
 
 Download an npm package, validate it as a connector, and register it.
+`-y` skips the interactive confirmation.
 
 ```bash
-spool-daemon connector install @spool-lab/connector-github
-spool-daemon connector install @you/connector-custom
+spool-daemon install @spool-lab/connector-github
+spool-daemon install @you/connector-custom -y
 ```
 
-### `spool-daemon connector uninstall <id>`
+### `spool-daemon uninstall <id> [-y] [-f]`
 
 Remove an installed connector and delete its captures from the local DB.
+`-f` proceeds even if the Spool Daemon app is currently running.
 
 ```bash
-spool-daemon connector uninstall github-stars
+spool-daemon uninstall github-stars
 ```
 
-### `spool-daemon connector sync <id>`
+### `spool-daemon sync [id] [--reset] [--delay <ms>]`
 
-Trigger an immediate sync for one connector (in addition to the background
-schedule).
+Sync a connector until fully complete (no scheduler time limit). Omit `id`
+to list available connectors. `--reset` deletes existing data and syncs
+from scratch. `--delay` controls the pause between page requests.
 
 ```bash
-spool-daemon connector sync hackernews-hot
+spool-daemon sync hackernews-hot
+spool-daemon sync github-stars --reset
+spool-daemon sync reddit-saved --delay 1200
 ```
 
-### `spool-daemon connector enable <id>` / `disable <id>`
+### `spool-daemon update [id] [--apply]`
 
-Toggle whether the scheduler will sync a connector. Equivalent to the toggle
-in Settings → Connectors.
+Check npm for newer versions of installed connectors. With `--apply`,
+download and install the new versions. Omit `id` to check all connectors.
 
 ```bash
-spool-daemon connector enable reddit-saved
-spool-daemon connector disable twitter-bookmarks
+spool-daemon update                    # check all
+spool-daemon update hackernews-hot
+spool-daemon update --apply            # check and install all available updates
 ```
 
 ## Concurrency with the Daemon app

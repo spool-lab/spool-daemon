@@ -10,6 +10,7 @@ import {
   SyncEngine,
   TrustStore,
   deleteConnectorItems,
+  getStatus,
 } from '@spool-lab/daemon-core'
 import type { SetupStep } from '@spool-lab/daemon-core'
 import * as readline from 'node:readline'
@@ -68,10 +69,30 @@ const listSubcommand = new Command('list')
 // ── status ─────────────────────────────────────────────────────────────────
 
 const statusSubcommand = new Command('status')
-  .description('Show detailed status of a connector')
-  .argument('<id>', 'Connector ID')
-  .action(async (connectorId: string) => {
+  .description('Show daemon status (omit id) or a connector’s detailed status')
+  .argument('[id]', 'Connector ID (omit for global status)')
+  .action(async (connectorId: string | undefined) => {
     const { db, registry, versions } = await bootstrap({ readonly: true })
+
+    if (!connectorId) {
+      const s = getStatus(db)
+      const connectors = registry.list()
+      console.log(`DB:           ${s.dbPath}`)
+      console.log(`DB size:      ${formatBytes(s.dbSizeBytes)}`)
+      console.log(`Captures:     ${s.totalCaptures}`)
+      console.log(`Connectors:   ${connectors.length} loaded`)
+      console.log(`Last sync:    ${s.lastSyncedAt ?? 'never'}`)
+      if (connectors.length > 0) {
+        console.log(``)
+        for (const c of connectors) {
+          const state = loadSyncState(db, c.id)
+          const lastSync = state.lastForwardSyncAt ? timeSince(state.lastForwardSyncAt) : 'never'
+          const errorMark = state.consecutiveErrors > 0 ? ' [ERR]' : ''
+          console.log(`  ${c.id.padEnd(24)} ${String(state.totalSynced).padStart(5)} items  synced ${lastSync}${errorMark}`)
+        }
+      }
+      return
+    }
 
     if (!registry.has(connectorId)) {
       console.error(`Unknown connector: ${connectorId}`)
@@ -395,16 +416,16 @@ const updateSubcommand = new Command('update')
     console.log('Restart the Spool Daemon app to apply.')
   })
 
-// ── main command ───────────────────────────────────────────────────────────
+// ── exported subcommands ───────────────────────────────────────────────────
 
-export const connectorCommand = new Command('connector')
-  .description('Manage connector plugins')
-  .addCommand(listSubcommand)
-  .addCommand(statusSubcommand)
-  .addCommand(installSubcommand)
-  .addCommand(uninstallSubcommand)
-  .addCommand(syncSubcommand)
-  .addCommand(updateSubcommand)
+export const connectorSubcommands = [
+  listSubcommand,
+  statusSubcommand,
+  installSubcommand,
+  uninstallSubcommand,
+  syncSubcommand,
+  updateSubcommand,
+]
 
 function confirm(question: string): Promise<boolean> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
@@ -424,6 +445,13 @@ function timeSince(iso: string): string {
   if (hours < 24) return `${hours}h ago`
   const days = Math.floor(hours / 24)
   return `${days}d ago`
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
 const STATUS_ICON: Record<string, string> = {
