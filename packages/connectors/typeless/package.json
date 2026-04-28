@@ -1,6 +1,6 @@
 {
   "name": "@spool-lab/connector-typeless",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Your voice transcripts from Typeless for Spool",
   "keywords": [
     "spool-connector",
