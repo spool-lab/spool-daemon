@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
-  setDBPath, getDB, getDBPath, getDBSize,
+  setDBPath, getDB,
   ConnectorRegistry, SyncScheduler,
   loadConnectors,
   loadSyncState, saveSyncState,
@@ -149,6 +149,8 @@ async function bootstrapConnectors(): Promise<void> {
 
   await reloadConnectors()
 
+  reconcileOrphanConnectors(db)
+
   syncScheduler = new SyncScheduler(db, connectorRegistry)
   syncScheduler.on((event: SchedulerEvent) => {
     console.log('[scheduler]', event.type, 'connectorId' in event ? event.connectorId : '')
@@ -158,6 +160,20 @@ async function bootstrapConnectors(): Promise<void> {
   syncScheduler.start()
 
   powerMonitor.on('resume', () => syncScheduler?.onWake())
+}
+
+// Drop sync_state + captures for connectors that exist in the DB but no
+// longer correspond to any loaded package. Guards against orphans left by
+// failed/partial uninstalls or external `rm` of connector packages.
+function reconcileOrphanConnectors(db: ReturnType<typeof getDB>): void {
+  const known = new Set(connectorRegistry.list().map(c => c.id))
+  const rows = db.prepare('SELECT connector_id FROM connector_sync_state').all() as { connector_id: string }[]
+  for (const { connector_id } of rows) {
+    if (known.has(connector_id)) continue
+    console.log(`[reconcile] removing orphan connector "${connector_id}"`)
+    try { db.prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(connector_id) } catch {}
+    try { deleteConnectorItems(db, connector_id) } catch {}
+  }
 }
 
 // ── Connector install/uninstall helpers ──────────────────────────────────
@@ -275,11 +291,7 @@ ipcMain.handle('captures:get', (_e, { uuid }: { uuid: string }) => {
   return getCaptureByUuid(getDB(), uuid)
 })
 
-ipcMain.handle('app:get-status', () => ({
-  dbPath: getDBPath(),
-  dbSizeBytes: getDBSize(),
-  ...getStatus(getDB()),
-}))
+ipcMain.handle('app:get-status', () => getStatus(getDB()))
 
 ipcMain.handle('app:get-runtime-info', () => ({
   isDev: !app.isPackaged,
@@ -611,13 +623,15 @@ ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
     try {
       const all = getInstalledConnectorPackages()
       const pkg = all.find(p => p.connectorId === id)
-      if (!pkg) return { ok: false, error: `No installed package for connector "${id}"` }
-      const siblings = all.filter(p => p.packageName === pkg.packageName)
+      // If the npm package is gone (manual rm, prior partial uninstall, etc.)
+      // we still need to clean the DB so the connector doesn't linger as an
+      // orphan with captures + sync_state. Fall back to a single-id cleanup.
+      const siblings = pkg ? all.filter(p => p.packageName === pkg.packageName) : [{ connectorId: id, packageName: '', version: '', platform: '' }]
       for (const s of siblings) {
         connectorRegistry.remove(s.connectorId)
         syncScheduler?.cancelIfRunning(s.connectorId)
       }
-      uninstallConnector(pkg.packageName, join(daemonDir, 'connectors'))
+      if (pkg) uninstallConnector(pkg.packageName, join(daemonDir, 'connectors'))
       const db = getDB()
       for (const s of siblings) {
         try { db.prepare('DELETE FROM connector_sync_state WHERE connector_id = ?').run(s.connectorId) } catch {}
@@ -625,7 +639,7 @@ ipcMain.handle('connector:uninstall', async (_e, { id }: { id: string }) => {
       }
       const removedIds = siblings.map(s => s.connectorId)
       mainWindow?.webContents.send('connector:event', {
-        type: 'uninstalled', connectorId: id, packageName: pkg.packageName, removedIds,
+        type: 'uninstalled', connectorId: id, packageName: pkg?.packageName ?? '', removedIds,
       })
       return { ok: true }
     } catch (err) {
