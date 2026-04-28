@@ -1,6 +1,6 @@
 {
   "name": "@spool-lab/connector-github",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "GitHub Stars and Notifications for Spool",
   "keywords": [
     "spool-connector",

@@ -1,6 +1,6 @@
 {
   "name": "@spool-lab/connector-reddit",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Reddit Saved and Upvoted posts for Spool",
   "keywords": [
     "spool-connector",
