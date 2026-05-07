@@ -11,7 +11,7 @@ import {
   downloadAndInstall, uninstallConnector, deleteConnectorItems, fetchRegistry, checkForUpdates, resolveNpmPackage,
   makeFetchCapability, makeChromeCookiesCapability, makeLogCapabilityFor, makeSqliteCapability, makeExecCapability,
   TrustStore, PrerequisiteChecker,
-  searchCaptures, listRecentCaptures, getCaptureCount, getCaptureByUuid, getStatus,
+  searchCaptures, listCaptures, listRecentCaptures, getCaptureCount, getCaptureByUuid, getStatus,
 } from '@spool-lab/daemon-core'
 import type { SchedulerEvent, ConnectorStatus, RegistryConnector, SetupStep, UpdateInfo } from '@spool-lab/daemon-core'
 import { setupTray } from './tray.js'
@@ -279,12 +279,20 @@ async function reloadConnectors(): Promise<void> {
 
 // ── IPC: captures + app ──────────────────────────────────────────────────
 
-ipcMain.handle('captures:search', (_e, { query, limit = 50 }: { query: string; limit?: number }) => {
-  return searchCaptures(getDB(), query, { limit })
+ipcMain.handle('captures:search', (_e, { query, limit = 50, platform, connectorId }: { query: string; limit?: number; platform?: string; connectorId?: string }) => {
+  return searchCaptures(getDB(), query, {
+    limit,
+    ...(platform ? { platform } : {}),
+    ...(connectorId ? { connectorId } : {}),
+  })
 })
 
 ipcMain.handle('captures:list-recent', (_e, { limit = 100 }: { limit?: number } = {}) => {
   return listRecentCaptures(getDB(), limit)
+})
+
+ipcMain.handle('captures:list', (_e, opts: Parameters<typeof listCaptures>[1] = {}) => {
+  return listCaptures(getDB(), opts)
 })
 
 ipcMain.handle('captures:get', (_e, { uuid }: { uuid: string }) => {

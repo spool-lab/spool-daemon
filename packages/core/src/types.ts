@@ -39,6 +39,27 @@ export interface CaptureDetail extends Capture {
   connectorIds: string[]
 }
 
+export type CaptureSortOrder = 'recent' | 'oldest'
+
+export interface CaptureListCursor {
+  capturedAt: string
+  captureId: number
+}
+
+export interface CaptureListOptions {
+  limit?: number
+  platform?: string
+  connectorId?: string
+  cursor?: CaptureListCursor | null
+  sort?: CaptureSortOrder
+}
+
+export interface CaptureListPage {
+  captures: Capture[]
+  nextCursor: CaptureListCursor | null
+  totalCount: number
+}
+
 export interface StatusInfo {
   dbPath: string
   totalCaptures: number

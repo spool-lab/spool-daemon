@@ -1,18 +1,20 @@
 import { Command } from 'commander'
-import { getDB, listRecentCaptures } from '@spool-lab/daemon-core'
+import { getDB, listCaptures } from '@spool-lab/daemon-core'
 
 export const capturesSubcommand = new Command('captures')
   .description('List recent captures across all connectors')
   .option('-n, --limit <n>', 'Max results', '20')
   .option('-p, --platform <name>', 'Filter by platform (e.g. twitter, reddit)')
+  .option('-c, --connector <id>', 'Filter by connector id (e.g. github-stars)')
   .option('--json', 'Output as JSON')
-  .action(async (opts: { limit: string; platform?: string; json?: boolean }) => {
+  .action(async (opts: { limit: string; platform?: string; connector?: string; json?: boolean }) => {
     const db = getDB(true)
     const limit = Math.max(1, Number.parseInt(opts.limit, 10) || 20)
-    // listRecentCaptures has no platform filter in core; fetch a bit extra and filter here
-    const fetchLimit = opts.platform ? Math.min(limit * 8, 1000) : limit
-    let captures = listRecentCaptures(db, fetchLimit)
-    if (opts.platform) captures = captures.filter(c => c.platform === opts.platform).slice(0, limit)
+    const { captures } = listCaptures(db, {
+      limit,
+      ...(opts.platform ? { platform: opts.platform } : {}),
+      ...(opts.connector ? { connectorId: opts.connector } : {}),
+    })
 
     if (opts.json) {
       console.log(JSON.stringify(captures, null, 2))

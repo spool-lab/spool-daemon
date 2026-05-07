@@ -3,6 +3,7 @@ import type { CaptureResult, ConnectorStatus, RegistryConnector } from '@spool-l
 import SearchBar from './SearchBar.js'
 import { getSessionSourceColor, getSessionSourceLabel } from '../../shared/sessionSources.js'
 import CaptureDrawer from './CaptureDrawer.js'
+import type { SourceRef } from './SourceCapturesView.js'
 
 interface Props {
   query: string
@@ -12,10 +13,11 @@ interface Props {
   isSearching: boolean
   hasSettledQuery: boolean
   onConnectClick: () => void
+  onOpenSource: (source: SourceRef) => void
   isDev: boolean
 }
 
-export function CapturesView({ query, onChange, onSubmit, suggestions, isSearching, hasSettledQuery, onConnectClick, isDev }: Props) {
+export function CapturesView({ query, onChange, onSubmit, suggestions, isSearching, hasSettledQuery, onConnectClick, onOpenSource, isDev }: Props) {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([])
   const [connectorCounts, setConnectorCounts] = useState<Record<string, number>>({})
   const [registry, setRegistry] = useState<RegistryConnector[]>([])
@@ -45,15 +47,16 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
   // connectors. Installed ones show with count; uninstalled ones show a dashed
   // "+" affordance that opens an install confirm.
   type ChipItem =
-    | { kind: 'installed'; label: string; color: string; count: number }
+    | { kind: 'installed'; platform: string; label: string; color: string; count: number }
     | { kind: 'suggestion'; packageName: string; label: string; color: string; description: string }
 
   const chips = useMemo(() => {
-    const installedByPlatform = new Map<string, { label: string; color: string; count: number }>()
+    const installedByPlatform = new Map<string, { platform: string; label: string; color: string; count: number }>()
     for (const c of connectors) {
       const platform = c.platform ?? c.id
       const prev = installedByPlatform.get(platform)
       installedByPlatform.set(platform, {
+        platform,
         label: getSessionSourceLabel(platform),
         color: getSessionSourceColor(platform),
         count: (prev?.count ?? 0) + (connectorCounts[c.id] ?? 0),
@@ -182,7 +185,11 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
         <div className="flex items-center gap-2 flex-wrap justify-center">
           {chips.map((chip, i) => (
             chip.kind === 'installed' ? (
-              <InstalledChip key={`i-${chip.label}-${i}`} chip={chip} />
+              <InstalledChip
+                key={`i-${chip.label}-${i}`}
+                chip={chip}
+                onOpen={() => onOpenSource({ kind: 'platform', id: chip.platform, label: chip.label, color: chip.color })}
+              />
             ) : (
               <SuggestionChip
                 key={`s-${chip.packageName}`}
@@ -215,18 +222,22 @@ export function CapturesView({ query, onChange, onSubmit, suggestions, isSearchi
   )
 }
 
-function InstalledChip({ chip }: { chip: { label: string; color: string; count: number } }) {
+function InstalledChip({ chip, onOpen }: { chip: { platform: string; label: string; color: string; count: number }; onOpen: () => void }) {
   return (
-    <div
+    <button
+      onClick={onOpen}
+      type="button"
+      aria-label={`Open ${chip.label} captures`}
       className="flex items-center gap-1.5 px-3 py-1.5 rounded-full
                  bg-warm-surface dark:bg-dark-surface
                  border border-warm-border dark:border-dark-border
-                 text-xs text-warm-muted dark:text-dark-muted select-none"
+                 text-xs text-warm-muted dark:text-dark-muted select-none
+                 hover:text-warm-text dark:hover:text-dark-text hover:border-accent/40 dark:hover:border-accent-dark/40 transition-colors"
     >
       <span className="w-1.5 h-1.5 rounded-full flex-none" style={{ background: chip.color }} />
       <span className="font-medium">{chip.label}</span>
       <span className="text-warm-faint dark:text-dark-muted tabular-nums">{chip.count}</span>
-    </div>
+    </button>
   )
 }
 
@@ -302,4 +313,3 @@ function CaptureSuggestionRow({ result, onOpen }: { result: CaptureResult; onOpe
     </button>
   )
 }
-

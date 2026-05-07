@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AuthStatus, Capture, CaptureDetail, CaptureResult, ConnectorStatus, RegistryConnector, SchedulerStatus, StatusInfo } from '@spool-lab/daemon-core'
+import type { AuthStatus, Capture, CaptureDetail, CaptureListOptions, CaptureListPage, CaptureResult, ConnectorStatus, RegistryConnector, SchedulerStatus, StatusInfo } from '@spool-lab/daemon-core'
 import type { ThemeEditorStateV1 } from '../renderer/theme/editorTypes.js'
 
 // Daemon-only types kept for compat with copied SettingsPanel signature.
@@ -19,14 +19,17 @@ export type SpoolAPI = typeof api
 
 const api = {
   // ── Captures search / list ──
-  search: (query: string, limit?: number): Promise<CaptureResult[]> =>
-    ipcRenderer.invoke('captures:search', { query, limit }),
+  search: (query: string, limit?: number, opts: Pick<CaptureListOptions, 'platform' | 'connectorId'> = {}): Promise<CaptureResult[]> =>
+    ipcRenderer.invoke('captures:search', { query, limit, ...opts }),
 
-  searchPreview: (query: string, limit?: number): Promise<CaptureResult[]> =>
-    ipcRenderer.invoke('captures:search', { query, limit }),
+  searchPreview: (query: string, limit?: number, opts: Pick<CaptureListOptions, 'platform' | 'connectorId'> = {}): Promise<CaptureResult[]> =>
+    ipcRenderer.invoke('captures:search', { query, limit, ...opts }),
 
   listRecent: (limit?: number): Promise<Capture[]> =>
     ipcRenderer.invoke('captures:list-recent', { limit }),
+
+  listCaptures: (opts?: CaptureListOptions): Promise<CaptureListPage> =>
+    ipcRenderer.invoke('captures:list', opts ?? {}),
 
   getCapture: (uuid: string): Promise<CaptureDetail | null> =>
     ipcRenderer.invoke('captures:get', { uuid }),
