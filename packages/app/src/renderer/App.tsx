@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CaptureResult } from '@spool-lab/daemon-core'
 import { CapturesView } from './components/CapturesView.js'
 import CaptureResults from './components/CaptureResults.js'
+import SourceCapturesView, { type SourceRef } from './components/SourceCapturesView.js'
 import StatusBar from './components/StatusBar.js'
 import SettingsPanel from './components/SettingsPanel.js'
 import SearchBar from './components/SearchBar.js'
@@ -17,6 +18,7 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false)
   const [hasSettledQuery, setHasSettledQuery] = useState(true)
   const [homeMode, setHomeMode] = useState(true)
+  const [sourceView, setSourceView] = useState<SourceRef | null>(null)
 
   const [showSettings, setShowSettings] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
@@ -67,10 +69,14 @@ export default function App() {
   }, [])
 
   const handleSubmit = useCallback(() => {
-    if (query.trim()) setHomeMode(false)
+    if (query.trim()) {
+      setSourceView(null)
+      setHomeMode(false)
+    }
   }, [query])
 
   const handleBack = useCallback(() => {
+    setSourceView(null)
     setHomeMode(true)
     setQuery('')
   }, [])
@@ -83,7 +89,9 @@ export default function App() {
   return (
     <div className="flex h-screen w-screen flex-col bg-warm-bg text-warm-text dark:bg-dark-bg dark:text-dark-text">
       <div className="flex-1 overflow-hidden flex flex-col">
-        {isHomeMode ? (
+        {sourceView ? (
+          <SourceCapturesView source={sourceView} onBack={handleBack} />
+        ) : isHomeMode ? (
           <CapturesView
             query={query}
             onChange={handleQueryChange}
@@ -92,6 +100,7 @@ export default function App() {
             isSearching={isSearching}
             hasSettledQuery={hasSettledQuery}
             onConnectClick={openConnectors}
+            onOpenSource={setSourceView}
             isDev={isDev}
           />
         ) : (
@@ -125,6 +134,12 @@ export default function App() {
           initialTab={settingsTab}
           themeEditor={themeEditor}
           onThemeEditorChange={setThemeEditor}
+          onOpenSource={(source) => {
+            setShowSettings(false)
+            setSourceView(source)
+            setHomeMode(true)
+            setQuery('')
+          }}
         />
       )}
     </div>

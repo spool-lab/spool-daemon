@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { CaptureResult, SearchMatchType, Capture, CaptureDetail, StatusInfo } from '../types.js'
+import type { CaptureResult, SearchMatchType, Capture, CaptureDetail, StatusInfo, CaptureListOptions, CaptureListPage } from '../types.js'
 import type { CapturedItem } from '../connectors/types.js'
 import { getDBPath, getDBSize } from './db.js'
 import { buildSearchPlan, selectFtsTableKind } from './search-query.js'
@@ -59,24 +59,93 @@ export function insertCapture(
 
 // ── Capture queries ────────────────────────────────────────────────────────
 
-export function listRecentCaptures(db: Database.Database, limit = 100): Capture[] {
+export function listCaptures(db: Database.Database, opts: CaptureListOptions = {}): CaptureListPage {
+  const {
+    limit = 100,
+    platform,
+    connectorId,
+    cursor = null,
+    sort = 'recent',
+  } = opts
+  const rowLimit = Math.max(1, Math.min(Math.floor(limit), 500))
+  const conditions: string[] = []
+  const params: (string | number)[] = []
+  const join = connectorId ? 'JOIN capture_connectors cc ON cc.capture_id = c.id' : ''
+
+  if (platform) {
+    conditions.push('c.platform = ?')
+    params.push(platform)
+  }
+  if (connectorId) {
+    conditions.push('cc.connector_id = ?')
+    params.push(connectorId)
+  }
+  if (cursor) {
+    if (sort === 'oldest') {
+      conditions.push('(c.captured_at > ? OR (c.captured_at = ? AND c.id > ?))')
+    } else {
+      conditions.push('(c.captured_at < ? OR (c.captured_at = ? AND c.id < ?))')
+    }
+    params.push(cursor.capturedAt, cursor.capturedAt, cursor.captureId)
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+  const order = sort === 'oldest' ? 'c.captured_at ASC, c.id ASC' : 'c.captured_at DESC, c.id DESC'
   const rows = db.prepare(`
     SELECT
-      id            AS captureId,
-      capture_uuid  AS captureUuid,
-      url,
-      title,
-      author,
-      platform,
-      content_type  AS contentType,
-      thumbnail_url AS thumbnailUrl,
-      captured_at   AS capturedAt
-    FROM captures
-    ORDER BY captured_at DESC
+      c.id            AS captureId,
+      c.capture_uuid  AS captureUuid,
+      c.url,
+      c.title,
+      c.author,
+      c.platform,
+      c.content_type  AS contentType,
+      c.thumbnail_url AS thumbnailUrl,
+      c.captured_at   AS capturedAt
+    FROM captures c
+    ${join}
+    ${where}
+    ORDER BY ${order}
     LIMIT ?
-  `).all(limit) as Array<Record<string, unknown>>
+  `).all(...params, rowLimit + 1) as Array<Record<string, unknown>>
 
-  return rows.map(r => ({
+  const countConditions: string[] = []
+  const countParams: (string | number)[] = []
+  if (platform) {
+    countConditions.push('c.platform = ?')
+    countParams.push(platform)
+  }
+  if (connectorId) {
+    countConditions.push('cc.connector_id = ?')
+    countParams.push(connectorId)
+  }
+  const countWhere = countConditions.length > 0 ? `WHERE ${countConditions.join(' AND ')}` : ''
+  const countRow = db.prepare(`
+    SELECT COUNT(*) AS cnt
+    FROM captures c
+    ${join}
+    ${countWhere}
+  `).get(...countParams) as { cnt: number }
+
+  const pageRows = rows.slice(0, rowLimit)
+  const captures = pageRows.map(mapCaptureRow)
+  const last = pageRows[pageRows.length - 1]
+
+  return {
+    captures,
+    nextCursor: rows.length > rowLimit && last
+      ? { capturedAt: last['capturedAt'] as string, captureId: last['captureId'] as number }
+      : null,
+    totalCount: countRow.cnt,
+  }
+}
+
+export function listRecentCaptures(db: Database.Database, limit = 100): Capture[] {
+  return listCaptures(db, { limit, sort: 'recent' }).captures
+}
+
+function mapCaptureRow(r: Record<string, unknown>): Capture {
+  return {
     captureId: r['captureId'] as number,
     captureUuid: r['captureUuid'] as string,
     url: r['url'] as string,
@@ -86,21 +155,22 @@ export function listRecentCaptures(db: Database.Database, limit = 100): Capture[
     contentType: r['contentType'] as string,
     thumbnailUrl: (r['thumbnailUrl'] as string | null) ?? null,
     capturedAt: r['capturedAt'] as string,
-  }))
+  }
 }
 
 export function searchCaptures(
   db: Database.Database,
   query: string,
-  opts: { limit?: number; platform?: string; since?: string } = {},
+  opts: { limit?: number; platform?: string; connectorId?: string; since?: string } = {},
 ): CaptureResult[] {
-  const { limit = 10, platform, since } = opts
+  const { limit = 10, platform, connectorId, since } = opts
 
   const ftsTable = selectFtsTableKind(query) === 'trigram' ? 'captures_fts_trigram' : 'captures_fts'
   const rowLimit = Math.max(limit * 10, 50)
   const groups = buildSearchPlan(query).map(step => {
     const rows = searchCaptureRows(db, ftsTable, step.query, rowLimit, {
       ...(platform ? { platform } : {}),
+      ...(connectorId ? { connectorId } : {}),
       ...(since ? { since } : {}),
     })
     return mapCaptureRows(rows, step.matchType)
@@ -114,15 +184,20 @@ function searchCaptureRows(
   ftsTable: 'captures_fts' | 'captures_fts_trigram',
   ftsQuery: string,
   limit: number,
-  opts: { platform?: string; since?: string } = {},
+  opts: { platform?: string; connectorId?: string; since?: string } = {},
 ): Array<Record<string, unknown>> {
-  const { platform, since } = opts
+  const { platform, connectorId, since } = opts
   const conditions: string[] = [`${ftsTable} MATCH ?`]
   const params: (string | number)[] = [ftsQuery]
+  const connectorJoin = connectorId ? 'JOIN capture_connectors cc ON cc.capture_id = c.id' : ''
 
   if (platform) {
     conditions.push('c.platform = ?')
     params.push(platform)
+  }
+  if (connectorId) {
+    conditions.push('cc.connector_id = ?')
+    params.push(connectorId)
   }
   if (since) {
     conditions.push('c.captured_at >= ?')
@@ -144,6 +219,7 @@ function searchCaptureRows(
       snippet(${ftsTable}, -1, '<mark>', '</mark>', '…', 20) AS snippet
     FROM ${ftsTable}
     JOIN captures c ON c.id = ${ftsTable}.rowid
+    ${connectorJoin}
     WHERE ${conditions.join(' AND ')}
     ORDER BY rank
     LIMIT ?

@@ -5,6 +5,7 @@ import ThemeEditorSection from './ThemeEditorSection.js'
 import { commonLabel } from '../lib/common-label.js'
 import { PackageSetupCard } from './PackageSetupCard.js'
 import { DEFAULT_SEARCH_SORT_ORDER, SEARCH_SORT_OPTIONS, type SearchSortOrder } from '../../shared/searchSort.js'
+import type { SourceRef } from './SourceCapturesView.js'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -21,6 +22,7 @@ interface Props {
   initialTab?: SettingsTab
   themeEditor: ThemeEditorStateV1
   onThemeEditorChange: (next: ThemeEditorStateV1) => void
+  onOpenSource?: (source: SourceRef) => void
 }
 
 type Theme = 'system' | 'light' | 'dark'
@@ -88,6 +90,7 @@ export default function SettingsPanel({
   initialTab = 'general',
   themeEditor,
   onThemeEditorChange,
+  onOpenSource,
 }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab)
 
@@ -155,7 +158,7 @@ export default function SettingsPanel({
             {tab === 'appearance' && (
               <AppearanceTab themeEditor={themeEditor} onThemeEditorChange={onThemeEditorChange} />
             )}
-            {tab === 'connectors' && <ConnectorsTab />}
+            {tab === 'connectors' && <ConnectorsTab onOpenSource={onOpenSource} />}
           </div>
         </div>
       </div>
@@ -250,7 +253,7 @@ function AppearanceTab({
 
 // ── Connectors Tab ─────────────────────────────────────────────────────────
 
-function ConnectorsTab() {
+function ConnectorsTab({ onOpenSource }: { onOpenSource?: (source: SourceRef) => void }) {
   const [connectors, setConnectors] = useState<ConnectorStatus[]>([])
   const [connectorCounts, setConnectorCounts] = useState<Record<string, number>>({})
   const [selectedPkg, setSelectedPkg] = useState<string | null>(null)
@@ -529,9 +532,13 @@ function ConnectorsTab() {
                   {c.enabled && (connectorCounts[c.id] ?? 0) > 0 && (
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-warm-muted dark:text-dark-muted">Items</span>
-                      <span className="text-[11px] font-mono text-warm-faint dark:text-dark-muted tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() => onOpenSource?.({ kind: 'connector', id: c.id, label: c.label, color: c.color })}
+                        className="text-[11px] font-mono text-warm-faint dark:text-dark-muted tabular-nums hover:text-accent dark:hover:text-accent-dark transition-colors"
+                      >
                         {connectorCounts[c.id]} · {formatSyncTime(c.state.lastForwardSyncAt)}
-                      </span>
+                      </button>
                     </div>
                   )}
                   {isSyncing && progress && (

@@ -10,6 +10,7 @@ export {
 export {
   getConnectorSourceId,
   insertCapture,
+  listCaptures,
   listRecentCaptures,
   searchCaptures,
   getCaptureByUuid,
